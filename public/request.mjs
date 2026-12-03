@@ -1,4 +1,5 @@
 export const SERVICES = Object.freeze({brakes:'Brake pads & rotors',suspension:'Suspension',ignition:'Spark plugs & ignition coils','engine-filter':'Engine air filters','cabin-filter':'Cabin air filters',inspection:'Vehicle inspections',other:'Not sure / something else'});
+export const REFERRAL_SOURCES = Object.freeze(['','google-search','google-maps','ai-assistant','instagram','facebook','tiktok','referral','vehicle-ad','returning','other','prefer-not']);
 export const LIMITS = Object.freeze({count:6,perFile:15*1024*1024,total:30*1024*1024});
 export function easternToday(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
@@ -25,6 +26,8 @@ export function validateRequest(d,today=easternToday()) {
   if(!vin) return 'Enter your 17-character VIN. Letters I, O and Q are not used.';
   if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return 'Enter a valid 17-character VIN (letters I, O and Q are not used).';
   if(!String(d.address||'').trim()||String(d.address).length>240)return 'Enter the service street address.';
+  if(!REFERRAL_SOURCES.includes(d.referralSource||'')) return 'Please select a valid referral source.';
+  if(d.referralSource==='other'&&String(d.referralOther||'').length>120) return 'Please keep referral details under 120 characters.';
   if(!d.consent) return 'Please agree to being contacted about your request.';
   return '';
 }

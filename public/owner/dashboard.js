@@ -6,6 +6,8 @@ const $=id=>document.getElementById(id),msg=(id,value)=>{if($(id))$(id).textCont
 const api=async(action,method='GET',body)=>{const r=await fetch('/api/admin?action='+encodeURIComponent(action),{method,credentials:'same-origin',headers:method==='POST'?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json().catch(()=>({error:'Could not read the response.'}));if(!r.ok){if(r.status===401&&!['login','activate'].includes(action))showLogin();throw new Error(d.error||'Request failed.');}return d;};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const services={brakes:'Brake pads & rotors',suspension:'Suspension',ignition:'Spark plugs & ignition coils','engine-filter':'Engine air filter','cabin-filter':'Cabin air filter',inspection:'Vehicle inspection',other:'Not sure / something else'};
+const referralSources={'google-search':'Google Search','google-maps':'Google Maps','ai-assistant':'ChatGPT or another AI assistant',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',referral:'Friend or family referral','vehicle-ad':'Saw Josh’s vehicle or advertisement',returning:'Returning customer',other:'Other','prefer-not':'Prefer not to say'};
+const referralLabel=j=>{if(!j.referralSource)return 'Not provided';const label=referralSources[j.referralSource]||j.referralSource;return j.referralSource==='other'&&j.referralOther?label+' — '+j.referralOther:label;};
 const date=s=>s?new Date(s).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':'Not confirmed';
 function easternInput(s){if(!s)return '';const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(s));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;}
 function easternISO(s){if(!s)return '';const candidates=[new Date(s+'-04:00'),new Date(s+'-05:00')].filter(x=>Number.isFinite(+x)&&easternInput(x.toISOString())===s);if(candidates.length!==1)throw new Error('That Eastern time is ambiguous or does not exist because of daylight saving. Choose another time.');return candidates[0].toISOString();}
@@ -101,7 +103,7 @@ function setSection(next,historyMode='push'){
  if(historyMode==='push')window.scrollTo({top:0,behavior:'instant'});
  return true;
 }
-function jobSearchText(j){return [j.reference,j.name,j.phone,j.normalizedPhone,j.email,j.vin,j.year,j.make,j.model,j.trim,j.engine,j.licensePlate,j.mileage,j.service,j.city,j.address].join(' ').toLowerCase();}
+function jobSearchText(j){return [j.reference,j.name,j.phone,j.normalizedPhone,j.email,j.vin,j.year,j.make,j.model,j.trim,j.engine,j.licensePlate,j.mileage,j.service,j.city,j.address,j.referralSource,j.referralOther,referralLabel(j)].join(' ').toLowerCase();}
 function customerSearchText(customer){
  return [jobSearchText(customer),...vehicles.filter(vehicle=>vehicle.customerId===customer.id).map(vehicle=>jobSearchText(vehicle))].join(' ');
 }
@@ -246,7 +248,7 @@ function choose(id,writeHistory=false){
  document.querySelector('.job-actions').hidden=!!j.deletedAt;
  msg('job-title',j.name);msg('job-reference','Reference: '+(j.reference||j.id));msg('job-summary',services[j.service]||j.service);
  msg('job-status',statusLabel(j.status));$('job-status').className='status '+j.status;
- const details={'detail-name':j.name,'detail-phone':j.phone,'detail-email':j.email||'Not provided','detail-address':[j.address,j.city].filter(Boolean).join(', ')||'Location not provided','detail-car':[j.year,j.make,j.model,j.trim,j.engine].filter(Boolean).join(' ')||'Vehicle details pending','detail-vin':j.vin||'Not recorded','detail-description':j.description||'No work description provided.','detail-preferred':'Requested: '+(j.date||'Flexible')+' · '+(j.time||'Flexible')+' · '+(j.locationType||'Mobile service')};
+ const details={'detail-name':j.name,'detail-phone':j.phone,'detail-email':j.email||'Not provided','detail-address':[j.address,j.city].filter(Boolean).join(', ')||'Location not provided','detail-car':[j.year,j.make,j.model,j.trim,j.engine].filter(Boolean).join(' ')||'Vehicle details pending','detail-vin':j.vin||'Not recorded','detail-referral':referralLabel(j),'detail-description':j.description||'No work description provided.','detail-preferred':'Requested: '+(j.date||'Flexible')+' · '+(j.time||'Flexible')+' · '+(j.locationType||'Mobile service')};
  for(const [key,value]of Object.entries(details))msg(key,value);
  $('job-status-input').value=j.status;$('job-confirmed-at').value=easternInput(j.appointmentAt);$('job-duration').value=j.durationMinutes||60;
  $('edit-name').value=j.name||'';$('edit-phone').value=j.phone||'';$('edit-email').value=j.email||'';
