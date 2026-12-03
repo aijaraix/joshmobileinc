@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {customerFields,vehicleFields,matchingCustomers,normalizeJobStatus} from '../lib/crm.mjs';
-import {partsReadiness,proposedEstimate,validatePartsSettings} from '../lib/parts-workflow.mjs';
+import {partsReadiness,proposedEstimate,partsQuoteBreakdown,validatePartsSettings,supplierQuoteFields} from '../lib/parts-workflow.mjs';
 import {pricingFields} from '../lib/staff-pricing.mjs';
 import {readFileSync} from 'node:fs';
 
@@ -25,6 +25,23 @@ test('brake research makes fitment limits visible and estimates use real cents o
  assert.equal(proposedEstimate({},settings,{quantity:1}),null);
 });
 
+test('parts markup and optional sales tax use cents and freeze quote settings',()=>{
+ const defaults=validatePartsSettings({},{markupPercent:null,salesTaxPercent:null,defaultLaborCents:null});
+ assert.equal(defaults.markupPercent,30);assert.equal(defaults.salesTaxPercent,7);
+ const edited=validatePartsSettings({markupPercent:'42.5',salesTaxPercent:'8.25',defaultLabor:'10'});
+ assert.equal(edited.markupPercent,42.5);assert.equal(edited.salesTaxPercent,8.25);
+ const fields=supplierQuoteFields({supplierPrice:'100.00'});
+ assert.equal(fields.supplier,'AutoZone Pro');assert.equal(fields.addSalesTax,false);
+ const frozen={...fields,markupPercent:30,salesTaxPercent:7,addSalesTax:true};
+ const off=partsQuoteBreakdown({...frozen,addSalesTax:false},defaults,{quantity:1,laborCents:0});
+ const on=partsQuoteBreakdown(frozen,defaults,{quantity:1,laborCents:0});
+ assert.equal(off.markedUpPartsSubtotalCents,13000);assert.equal(off.salesTaxCents,0);assert.equal(off.totalCents,13000);
+ assert.equal(on.markupAmountCents,3000);assert.equal(on.markedUpPartsSubtotalCents,13000);assert.equal(on.salesTaxCents,910);assert.equal(on.totalCents,13910);
+ const later=validatePartsSettings({markupPercent:'50',salesTaxPercent:'10'});
+ assert.equal(partsQuoteBreakdown(frozen,later,{quantity:1,laborCents:0}).totalCents,13910);
+ assert.equal(partsQuoteBreakdown({...fields,markupPercent:42.5,salesTaxPercent:8.25,addSalesTax:true},later,{quantity:1,laborCents:0}).salesTaxCents,1176);
+});
+
 test('job pricing supports override charges, staff payment and a cents balance',()=>{
  const price=pricingFields({partsCharge:'100',laborCharge:'85',additionalFees:'5',discount:'10',tax:'9',amountPaid:'189',paymentStatus:'paid'});
  assert.equal(price.calculatedTotalCents,18900);assert.equal(price.finalJobTotalCents,18900);assert.equal(price.outstandingBalanceCents,0);
@@ -45,4 +62,5 @@ test('owner UI exposes V2/V2.5 controls and keeps manual supplier workflow expli
  assert(html.includes('data-legacy-vehicle-field'));
  assert(js.includes('showLegacyVehicleFields'));
  assert(booking.includes('name="vin" required'));
+ assert(html.includes('value="AutoZone Pro"'));assert(html.includes('Add 7% sales tax'));assert(html.includes('id="parts-sales-tax-percent"'));
 });

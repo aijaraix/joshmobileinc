@@ -1,5 +1,19 @@
 # Status
 
+## 2026-12-03 — parts markup and optional sales tax
+
+Implemented on `feat/parts-markup-tax-auto-zone` from current `main` for preview
+review. New and unset parts markup defaults to 30%; parts quote sales tax
+defaults to 7% and is optional per quote. Saved quotes retain the markup, tax
+rate, and checkbox state used when entered. New supplier forms are prefilled
+with “AutoZone Pro”; no supplier connection or automatic message was added.
+Legacy blank/null markup reads as 30%, while existing numeric settings remain
+unchanged. See [the parts markup work order](docs/work-orders/WO-parts-markup-sales-tax-auto-zone.md).
+
+Verification: `npm test` passed (106 tests), `npm run build` passed, and
+`git diff --check` passed. No photo-library files, production deployment, live
+environment, DNS, merge, or outbound message was changed.
+
 ## 2026-11-15 — private owner pricing workspace
 
 Ready for owner review on `codex/josh-admin-pricing-20261115` / PR #25.

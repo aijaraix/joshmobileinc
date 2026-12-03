@@ -4,6 +4,10 @@ import admin from '../api/admin.mjs';import booking from '../api/booking.mjs';im
 import {digest} from '../lib/auth.mjs';import {jobById,putMedia,mediaPath,readJson,serviceCatalogPath,writeJson} from '../lib/private-store.mjs';
 export async function call(handler,action,body,cookie='',method='POST',origin='https://joshmobileinc.com'){
 const req={method,url:'/api/admin?action='+action,query:{action},headers:{origin,'content-type':'application/json','x-vercel-forwarded-for':'192.0.2.44',...(cookie?{cookie}:{})},body};const result={status:200,headers:{},data:null};const res={setHeader(k,v){result.headers[k.toLowerCase()]=v;},status(n){result.status=n;return this;},json(v){result.data=v;return result;},write(v){result.chunks??=[];result.chunks.push(v);},end(v){result.data=v||result.data;return result;}};await handler(req,res);return result;}
+async function callWithoutOutbound(handler,action,body,cookie=''){
+ let attempts=0;const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{attempts++;throw new Error('Unexpected outbound request during manual parts workflow.');};
+ try{return {result:await call(handler,action,body,cookie),attempts};}finally{globalThis.fetch=originalFetch;}
+}
 export async function scenario(){
 const checks=[],check=(name,fn)=>{fn();checks.push(name);};const owner='joshmobileinc@gmail.com',manager='sholom@aicreates.ai';const token=randomBytes(32).toString('hex'),managerToken=randomBytes(32).toString('hex'),password=randomBytes(24).toString('base64url');process.env.JM_SESSION_SECRET=randomBytes(48).toString('hex');process.env.JM_OWNER_INVITE_HASH=digest(token);process.env.JM_MANAGER_INVITE_HASH=digest(managerToken);process.env.JM_INVITE_EXPIRES=String(Date.now()+3600000);process.env.JM_BOOKING_ENABLED='true';delete process.env.JM_PUSH_ENABLED;delete process.env.JM_PUSH_PUBLIC_KEY;delete process.env.JM_PUSH_PRIVATE_KEY;
 let r=await call(admin,'jobs',null,'','GET');check('Anonymous customer records blocked',()=>assert.equal(r.status,401));
@@ -87,18 +91,20 @@ r=await call(admin,'crm',null,managerCookie,'GET');
 check('Legacy Blob catalog rows without a cost still load as services',()=>assert.equal(r.status,200)&&r.data.serviceCatalog[0].kind==='service'&&r.data.serviceCatalog[0].costCents===null&&r.data.serviceCatalog[0].defaultPartsCents===8800);
 r=await call(admin,'catalog-save',{items:[{id:'legacy-service',kind:'service',name:'Legacy service',cost:'',defaultParts:'88.00',defaultLabor:'45.00',active:true}]},managerCookie);
 check('Legacy Blob catalog rows without a cost remain saveable',()=>assert.equal(r.status,200)&&r.data.serviceCatalog[0].costCents===null&&r.data.serviceCatalog[0].defaultLaborCents===4500);
-r=await call(admin,'parts-settings',{markupPercent:'25',defaultLabor:'85.00'},managerCookie);
-check('Staff can configure manual parts estimate defaults',()=>assert.equal(r.status,200)&&r.data.partsSettings.markupPercent===25);
+r=await call(admin,'parts-settings',{markupPercent:'30',salesTaxPercent:'7',defaultLabor:'85.00'},managerCookie);
+check('Staff can configure parts markup, sales-tax rate and labor defaults',()=>assert.equal(r.status,200)&&r.data.partsSettings.markupPercent===30&&r.data.partsSettings.salesTaxPercent===7);
 r=await call(admin,'create-parts-request',{jobId:crmJobId,requestedPart:'Front brake pads',partCategory:'brake parts',quantity:1,compatibilityStatus:'unverified',notes:'Check brake package before quote.'},managerCookie);
 check('Staff can create a parts lookup task linked to job, customer and vehicle',()=>assert.equal(r.status,201)&&r.data.partsRequest.customerId===standaloneCustomer.id&&r.data.partsRequest.vehicleId===standaloneVehicle.id);let partsRecord=r.data.partsRequest;
-r=await call(admin,'add-supplier-quote',{id:partsRecord.id,version:partsRecord.version,supplier:'Synthetic Parts Co.',supplierSku:'SYN-BPAD-1',partNumber:'BP-123',supplierPrice:'100.00',retailPrice:'140.00',availability:'In stock',sourceUrl:'https://supplier.example.test/product/BP-123',notes:'Synthetic manual quote.'},managerCookie);
-check('Staff can save a manually researched supplier quote without a supplier integration',()=>assert.equal(r.status,200)&&r.data.partsRequest.quotes.length===1&&r.data.partsRequest.proposedEstimateCents===21000);partsRecord=r.data.partsRequest;
+const quoteSave=await callWithoutOutbound(admin,'add-supplier-quote',{id:partsRecord.id,version:partsRecord.version,supplier:'AutoZone Pro',supplierSku:'SYN-BPAD-1',partNumber:'BP-123',supplierPrice:'100.00',retailPrice:'140.00',addSalesTax:true,availability:'In stock',sourceUrl:'https://supplier.example.test/product/BP-123',notes:'Synthetic manual quote.'},managerCookie);r=quoteSave.result;
+check('Staff can save a manually researched quote with AutoZone Pro, separate parts tax and no automatic contact',()=>assert.equal(r.status,200)&&quoteSave.attempts===0&&r.data.partsRequest.quotes.length===1&&r.data.partsRequest.proposedEstimateCents===22410&&r.data.partsRequest.quotes[0].salesTaxPercent===7&&r.data.partsRequest.quotes[0].markupPercent===30&&r.data.partsRequest.quotes[0].addSalesTax===true&&r.data.partsRequest.quotes[0].supplier==='AutoZone Pro'&&!r.data.partsRequest.timeline.at(-1).text?.includes('sent'));partsRecord=r.data.partsRequest;
+r=await call(admin,'parts-settings',{markupPercent:'50',salesTaxPercent:'9',defaultLabor:'85.00'},managerCookie);
+check('Later defaults edits do not rewrite saved quote rates or estimate',()=>assert.equal(r.data.partsSettings.markupPercent,50)&&partsRecord.quotes[0].markupPercent===30&&partsRecord.quotes[0].salesTaxPercent===7&&partsRecord.proposedEstimateCents===22410);
 r=await call(admin,'update-parts-request',{id:partsRecord.id,version:partsRecord.version,compatibilityStatus:'verified_by_josh'},managerCookie);
 check('Staff can record a manual compatibility verification status',()=>assert.equal(r.status,200)&&r.data.partsRequest.compatibilityStatus==='verified_by_josh');partsRecord=r.data.partsRequest;
 r=await call(admin,'approve-parts-estimate',{id:partsRecord.id,version:partsRecord.version},managerCookie);
 check('Manager cannot approve a parts estimate as Josh',()=>assert.equal(r.status,403));
-r=await call(admin,'approve-parts-estimate',{id:partsRecord.id,version:partsRecord.version},ownerCookie);
-check('Owner approval is required before manual final-price discussion',()=>assert.equal(r.status,200)&&r.data.partsRequest.approval.state==='approved_for_manual_discussion');
+const approval=await callWithoutOutbound(admin,'approve-parts-estimate',{id:partsRecord.id,version:partsRecord.version},ownerCookie);r=approval.result;
+check('Owner approval remains for manual discussion only and sends no message',()=>assert.equal(r.status,200)&&approval.attempts===0&&r.data.partsRequest.approval.state==='approved_for_manual_discussion'&&r.data.partsRequest.timeline.at(-1).text.includes('No message was sent.'));
 r=await call(admin,'crm',null,managerCookie,'GET');
 check('Authorized staff can retrieve private CRM records and unauthorized visitors cannot',()=>assert(r.data.customers.some(customer=>customer.id===standaloneCustomer.id)&&r.data.vehicles.some(vehicle=>vehicle.id===standaloneVehicle.id)&&r.data.partsRequests.some(record=>record.id===partsRecord.id)));
 r=await call(admin,'logout',{},managerCookie);check('Logout succeeds',()=>assert.equal(r.status,200));r=await call(admin,'jobs',null,managerCookie,'GET');check('Logged-out session revoked server-side',()=>assert.equal(r.status,401));
