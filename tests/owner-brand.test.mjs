@@ -31,7 +31,7 @@ test('owner install and notification icons have full PNG fallbacks in the blue b
  assert.deepEqual([...readFileSync('public/assets/josh-mobile-touch-icon-blue-v4.png').subarray(0,8)],[137,80,78,71,13,10,26,10]);
  const icon=readFileSync('public/owner/app-icon.svg','utf8');
  assert(icon.includes('fill="#0a3266"')&&icon.includes('fill="#66bdff"')&&icon.includes('>JM</text>'));
- assert.match(worker,/const CACHE='jm-owner-shell-v3'/);
+ assert.match(worker,/const CACHE='jm-owner-shell-v5'/);
  assert.match(worker,/\/owner\/catalog-pricing\.mjs/);
  assert.match(worker,/const networkFirst=async request=>/);
  assert.match(worker,/await cache\.put\(request,response\.clone\(\)\)/);

@@ -4,7 +4,7 @@ import {ADMINS,SECRET,text,digest,same,passwordHash,verifyPassword,sign,unsign,c
 import {
  available,readJson,writeJson,remove,account,accountPath,rate,clientIp,jobById,jobPath,allJobs,
  customerById,customerPath,allCustomers,vehicleById,vehiclePath,allVehicles,partsRequestById,
- partsRequestPath,allPartsRequests,serviceCatalogPath,partsSettingsPath,getMedia,mediaPath,
+ partsRequestPath,allPartsRequests,listAll,serviceCatalogPath,partsSettingsPath,customerQuotePath,getMedia,mediaPath,
  withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker
 } from '../lib/private-store.mjs';
 import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedConflicts} from '../lib/availability.mjs';
@@ -19,6 +19,8 @@ import {
 } from '../lib/parts-workflow.mjs';
 import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
+import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
+import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
@@ -117,7 +119,7 @@ function manualJob(input,user,customer,vehicle){
  let appointmentAt=rawAt?dateValue(rawAt):'';
  if(requiresFutureSlot(status)){assert(appointmentAt&&Date.parse(appointmentAt)>Date.now(),'Choose a future appointment date and time.',400);assert(text(input.address,240)||customer.address,'Address is required before scheduling an appointment.',400);assert(text(input.city,100)||customer.city,'City is required before scheduling an appointment.',400);}
  if(status==='completed')assert(!appointmentAt||Date.parse(appointmentAt)<=Date.now(),'A completed historical job must have a past appointment.',400);if(status==='requested')appointmentAt='';
- return {id:randomUUID(),createdAt:stamp,updatedAt:stamp,version:1,source:'manual',status,customerId:customer.id,vehicleId:vehicle?.id||'',...contact,...snapshot,service:text(input.service,100),description:text(input.description,1800),address:text(input.address,240)||customer.address||'',city:text(input.city,100)||customer.city||'',date:text(input.date,10),time:text(input.time,40),locationType:text(input.locationType,80)||'Come to my location',appointmentAt,durationMinutes:duration,privateNotes:text(input.privateNotes,6000),partsTools:text(input.partsTools,4000),...pricingFields(input),media:[],attachments:[],attachmentStatus:{expected:0,received:0,failed:[]},notification:{state:'manual',eventId:''},timeline:[activity(user,'created',status==='completed'?'Historical completed job entered by staff.':'Customer/job entered by staff.')],updatedBy:user};
+ return {id:randomUUID(),createdAt:stamp,updatedAt:stamp,version:1,source:'manual',status,customerId:customer.id,vehicleId:vehicle?.id||'',...contact,...snapshot,service:text(input.service,100),description:text(input.description,1800),address:text(input.address,240)||customer.address||'',city:text(input.city,100)||customer.city||'',date:text(input.date,10),time:text(input.time,40),locationType:text(input.locationType,80)||'Come to my location',appointmentAt,durationMinutes:duration,privateNotes:text(input.privateNotes,6000),partsTools:text(input.partsTools,4000),...pricingFields(input),paymentRecordedAt:['paid','partially_paid'].includes(input.paymentStatus)?stamp:'',media:[],attachments:[],attachmentStatus:{expected:0,received:0,failed:[]},notification:{state:'manual',eventId:''},timeline:[activity(user,'created',status==='completed'?'Historical completed job entered by staff.':'Customer/job entered by staff.')],updatedBy:user};
 }
 function escapeICS(value){return String(value||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,'\\$&').replace(/\r/g,'');}
 function calendar(job){
@@ -134,6 +136,7 @@ async function updateJob(input,user){
  const status=normalizeJobStatus(input.status,old.status),duration=Number(input.durationMinutes===undefined?old.durationMinutes||60:input.durationMinutes);assert(Number.isInteger(duration)&&duration>=30&&duration<=480,'Duration must be 30–480 minutes.',400);
  const contact=jobContactSnapshot(input,old),vehicle=jobVehicleSnapshot(input,old),at=Object.hasOwn(input,'appointmentAt')?String(input.appointmentAt||''):old.appointmentAt||'';let appointmentAt=at?dateValue(at):'';
  const next={...old,...contact,...vehicle,status,durationMinutes:duration,service:field(input,'service',100,old.service||''),description:field(input,'description',1800,old.description||''),date:field(input,'date',10,old.date||''),time:field(input,'time',40,old.time||''),address:field(input,'address',240,old.address||''),city:field(input,'city',100,old.city||''),privateNotes:field(input,'privateNotes',6000,old.privateNotes||''),partsTools:field(input,'partsTools',4000,old.partsTools||''),...pricingFields(input,old),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[])]};
+ next.paymentRecordedAt=['paid','partially_paid'].includes(next.paymentStatus)&&next.paymentStatus!==old.paymentStatus?now():(old.paymentRecordedAt||'');
  if(requiresFutureSlot(status)){
   assert(next.address&&next.city,'Address and city are required before scheduling an appointment.',400);assert(appointmentAt&&Date.parse(appointmentAt)>Date.now()&&Date.parse(appointmentAt)<Date.now()+365*86400000,'Choose a future appointment within one year.',400);
   const changed=!activeStatuses.has(old.status)||old.appointmentAt!==appointmentAt||old.durationMinutes!==duration;if(changed)await enforceConfirmedSlot(appointmentAt,duration,next.id);
@@ -148,6 +151,9 @@ async function addMessage(input,user){
  const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this lead from Trash before editing it.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);const note=text(input.text,2000);assert(note,'Enter what was discussed.',400);assert(['sms','whatsapp','call','note'].includes(input.channel),'Choose a communication type.',400);
  const next={...old,version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,input.channel,note)]};assert(next.timeline.length<=1000,'Conversation history capacity reached; contact your administrator.',409);await writeJson(jobPath(next.id),next,row.etag);await touchJobs('message');return next;
 }
+async function markQuoteSent(input,user){
+ assert(user===ownerEmail(),'Owner access required.',403);const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this job before recording a quote.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);assert(Number.isSafeInteger(old.finalJobTotalCents)||Number.isSafeInteger(old.quotedTotalCents),'Record quoted parts and/or labor before marking a quote sent.',409);assert(!old.quoteSentAt,'A quote sent date is already recorded for this job.',409);const stamp=now(),next={...old,quoteSentAt:stamp,version:old.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'quote_sent','Owner recorded that a quote was sent. No message was sent by this action.')]};await writeJson(jobPath(next.id),next,row.etag);await touchJobs('quote-sent-recorded');return next;
+}
 async function createPartsRequest(input,user){
  const jobRow=await jobById(input.jobId);assert(jobRow,'Choose an existing customer job before creating a parts request.',404);const linked=await ensureJobRelations(jobRow,user);assert(linked.vehicle,'Add the customer vehicle before creating a parts request.',409);
  const readiness=partsReadiness({service:linked.job.service,vehicle:linked.vehicle}),base=partsRequestFields({...input,partCategory:input.partCategory||categoryForService(linked.job.service),compatibilityStatus:input.compatibilityStatus||readiness.compatibilityStatus},{status:'lookup_needed',quantity:1,compatibilityStatus:readiness.compatibilityStatus});assert(base.requestedPart||linked.job.service,'Describe the part or service being researched.',400);
@@ -155,15 +161,52 @@ async function createPartsRequest(input,user){
 }
 async function updatePartsRequest(input,user){
  const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);const vehicle=await vehicleById(old.vehicleId);assert(vehicle,'The linked vehicle is no longer available.',409);const job=await jobById(old.jobId),readiness=partsReadiness({service:job?.value?.service||old.requestedPart,vehicle:vehicle.value}),fields=partsRequestFields(input,old),selected=(old.quotes||[]).find(quote=>quote.id===old.selectedQuoteId)||{};
- const next={...old,...fields,workflow:{...readiness,updatedAt:now()},proposedEstimateCents:proposedEstimate(selected,await partsSettings(),fields),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'edited','Updated parts lookup details.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-request-updated');return next;
+ if(old.publicQuote?.tokenHash)await remove(customerQuotePath(old.publicQuote.tokenHash));
+ const next={...old,...fields,publicQuote:{},workflow:{...readiness,updatedAt:now()},proposedEstimateCents:proposedEstimate(selected,await partsSettings(),fields),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'edited','Updated parts lookup details. Existing customer quote link revoked.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-request-updated');return next;
 }
 async function addSupplierQuote(input,user){
- const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);const settings=await partsSettings(),quote={id:randomUUID(),...supplierQuoteFields(input),markupPercent:settings.markupPercent,salesTaxPercent:settings.salesTaxPercent,checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40);
- const next={...old,quotes,selectedQuoteId:quote.id,status:['draft','lookup_needed','researching'].includes(old.status)?'quoted':old.status,proposedEstimateCents:proposedEstimate(quote,settings,old),approval:{state:'requires_owner_approval',approvedAt:'',approvedBy:''},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'supplier_quote','Manual supplier quote recorded. Verify fitment before communicating a price.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('supplier-quote-recorded');return next;
+ const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);if(old.publicQuote?.tokenHash)await remove(customerQuotePath(old.publicQuote.tokenHash));const settings=await partsSettings(),quote={id:randomUUID(),...supplierQuoteFields(input),markupPercent:settings.markupPercent,salesTaxPercent:settings.salesTaxPercent,checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40);
+ const next={...old,quotes,selectedQuoteId:quote.id,publicQuote:{},status:['draft','lookup_needed','researching'].includes(old.status)?'quoted':old.status,proposedEstimateCents:proposedEstimate(quote,settings,old),approval:{state:'requires_owner_approval',approvedAt:'',approvedBy:''},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'supplier_quote','Manual supplier quote recorded. Verify fitment before communicating a price. Existing customer quote link revoked.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('supplier-quote-recorded');return next;
 }
 async function approvePartsEstimate(input,user){
  assert(user===ownerEmail(),'Only the owner can approve a parts estimate for manual customer discussion.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);assert(old.compatibilityStatus==='verified_by_josh','Verify compatibility before approving an estimate.',409);assert(Number.isSafeInteger(old.proposedEstimateCents),'Record a real supplier price and configure markup/labor before approving an estimate.',409);
  const next={...old,status:'approved',approval:{state:'approved_for_manual_discussion',approvedAt:now(),approvedBy:user},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'approved','Owner approved this estimate for manual discussion. No message was sent.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-estimate-approved');return next;
+}
+async function createCustomerQuote(input,user){
+ assert(user===ownerEmail(),'Only Josh can share a customer quote.',403);
+ const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);
+ assert(request.approval?.state==='approved_for_manual_discussion','Approve the estimate for manual discussion before creating a customer quote.',409);
+ const jobRow=await jobById(request.jobId);assert(jobRow&&!jobRow.value.deletedAt,'The linked job is unavailable.',409);assert(jobRow.value.customerId===request.customerId&&jobRow.value.vehicleId===request.vehicleId,'The parts request is no longer tied to the same customer job and vehicle.',409);
+ const snapshot=publicQuoteSnapshot(request,jobRow.value),token=createQuoteToken(),tokenHash=hashQuoteToken(token),stamp=now();
+ const oldHash=request.publicQuote?.tokenHash;if(oldHash)await remove(customerQuotePath(oldHash));
+ const quote={...snapshot,createdAt:stamp};await writeJson(customerQuotePath(tokenHash),quote);
+ const next={...request,publicQuote:{tokenHash,createdAt:stamp,sentAt:'',decision:'pending'},version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'customer_quote_drafted','Customer quote link prepared. Josh must copy and send it manually; no message was sent.')]};
+ await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('customer-quote-drafted');return {partsRequest:next,token,quoteId:tokenHash};
+}
+async function markCustomerQuoteSent(input,user){
+ assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);const hash=request.publicQuote?.tokenHash;assert(hash,'Prepare the customer quote link first.',409);
+ const quoteRow=await readJson(customerQuotePath(hash));assert(quoteRow,'Customer quote link expired. Create a new link.',404);const stamp=now();
+ const quote={...quoteRow.value,sentAt:quoteRow.value.sentAt||stamp};await writeJson(customerQuotePath(hash),quote,quoteRow.etag);
+ const next={...request,publicQuote:{...request.publicQuote,sentAt:quote.sentAt},version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'customer_quote_sent','Owner recorded that the quote link was shared manually. No message was sent by this action.')]};await writeJson(partsRequestPath(next.id),next,row.etag);
+ const jobRow=await jobById(request.jobId);if(jobRow&&!jobRow.value.quoteSentAt){const job={...jobRow.value,quoteSentAt:stamp,version:jobRow.value.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(jobRow.value.timeline||[]),activity(user,'quote_sent','Owner recorded that a customer quote link was shared manually. No message was sent by this action.')]};await writeJson(jobPath(job.id),job,jobRow.etag);}
+ await touchJobs('customer-quote-sent');return next;
+}
+async function attachSquareLink(input,user){
+ assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);assert(request.publicQuote?.decision==='approved','The customer must approve the quote before adding a payment link.',409);
+ const quoteRow=await readJson(customerQuotePath(request.publicQuote.tokenHash));assert(quoteRow,'Customer quote link expired. Create a new quote.',404);const link=squarePaymentUrl(input.paymentLink);assert(link,'Enter a Square payment link.',400);
+ await writeJson(customerQuotePath(request.publicQuote.tokenHash),{...quoteRow.value,paymentLink:link},quoteRow.etag);const stamp=now(),next={...request,version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'square_link_attached','Owner attached a Square payment link. No payment was initiated.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('square-link-attached');return next;
+}
+async function copyEstimateToJob(input,user){
+ assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);assert(request.approval?.state==='approved_for_manual_discussion','Approve the estimate before copying it to the job.',409);
+ const jobRow=await jobById(request.jobId);assert(jobRow&&!jobRow.value.deletedAt,'The linked job is unavailable.',409);const job=jobRow.value,quote=(request.quotes||[]).find(item=>item.id===request.selectedQuoteId),lines=publicQuoteSnapshot(request,job).lines;
+ const priceKeys=['quotedPartsCents','quotedLaborCents','partsChargeCents','laborChargeCents','additionalFeesCents','discountCents','taxCents','finalChargedCents'];const hasExisting=priceKeys.some(key=>Number.isSafeInteger(job[key]));
+ assert(!['paid','partially_paid'].includes(job.paymentStatus)&&!(Number.isSafeInteger(job.amountPaidCents)&&job.amountPaidCents>0),'A job with a recorded payment cannot have its quote replaced.',409);assert(!hasExisting||input.confirmOverwrite===true,'This job already has manually entered quote amounts. Confirm replacement explicitly.',409);
+ const stamp=now(),nextJob={...job,quotedPartsCents:lines.partsSubtotalCents,quotedLaborCents:lines.laborCents,partsChargeCents:null,laborChargeCents:null,additionalFeesCents:null,discountCents:null,taxCents:lines.taxCents,finalChargedCents:null,quotedTotalCents:lines.partsSubtotalCents+lines.laborCents,finalJobTotalCents:lines.totalCents,version:job.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(job.timeline||[]),activity(user,'estimate_copied','Owner explicitly copied approved parts estimate lines to the job quote fields.') ]};
+ await writeJson(jobPath(nextJob.id),nextJob,jobRow.etag);const nextRequest={...request,version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'estimate_copied','Approved estimate copied to the linked job quote fields by owner confirmation.')]};await writeJson(partsRequestPath(nextRequest.id),nextRequest,row.etag);await touchJobs('estimate-copied');return {job:nextJob,partsRequest:nextRequest};
 }
 
 export default async function handler(req,res){try{
@@ -177,6 +220,10 @@ export default async function handler(req,res){try{
  if(req.method==='GET'&&action==='session')return ok(res,{email:user.email});
  if(req.method==='GET'&&action==='jobs'){const [jobs,marker]=await Promise.all([allJobs(),jobMarker()]);return ok(res,{jobs:jobs.map(publicJob),marker});}
  if(req.method==='GET'&&action==='crm'){const [customers,vehicles,partsRequests,items,pricing]=await Promise.all([allCustomers(),allVehicles(),allPartsRequests(),catalog(),partsSettings()]);return ok(res,{customers,vehicles,partsRequests,serviceCatalog:items,partsSettings:pricing});}
+ if(req.method==='GET'&&action==='value'){
+  assert(user.email===ownerEmail(),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
+  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=file.pathname.replace(process.env.JM_DATA_PREFIX||'','').slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(file.pathname.replace(process.env.JM_DATA_PREFIX||'',''));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
+ }
  if(req.method==='GET'&&action==='changes')return ok(res,{marker:await jobMarker()});
  if(req.method==='GET'&&action==='availability')return ok(res,{availability:await settings()});
  if(req.method==='GET'&&action==='push-status'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await ownerPushStatus()});}
@@ -191,6 +238,7 @@ export default async function handler(req,res){try{
  if(action==='push-unsubscribe'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await removeOwnerPushSubscription(input.subscription)});}
  if(action==='push-test'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await sendOwnerPushTest()});}
  if(action==='push-retry'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await retryOwnerPushRequest(input.id)});}
+ if(action==='mark-quote-sent')return ok(res,{job:await markQuoteSent(input,user.email)});
  if(action==='logout'){await remove(`sessions/${digest(user.sid)}.json`);res.setHeader('Set-Cookie',cookie('',0));return ok(res);}
  if(action==='change-password'){await rate('password:'+user.email,6);const person=await account(user.email);assert(await verifyPassword(input.oldPassword,person.value.hash),'Current password was not accepted.',400);assert(typeof input.newPassword==='string'&&input.newPassword.length>=12&&input.newPassword.length<=128,'Choose a password of 12–128 characters.',400);assert(input.newPassword!==input.oldPassword,'Use a different password.',400);const hash=await passwordHash(input.newPassword);await writeJson(accountPath(user.email),{...person.value,hash,changedAt:now()},person.etag);res.setHeader('Set-Cookie',cookie('',0));return ok(res,{signOut:true});}
  if(action==='availability'){const next=validateSettings(input),saved=await withScheduleLock(async()=>{const old=await readJson(SETTINGS_PATH);await writeJson(SETTINGS_PATH,next,old?.etag);return next;});return ok(res,{availability:saved,conflicts:await confirmedConflicts(saved)});}
@@ -205,6 +253,10 @@ export default async function handler(req,res){try{
  if(action==='update-parts-request')return ok(res,{partsRequest:await withScheduleLock(()=>updatePartsRequest(input,user.email))});
  if(action==='add-supplier-quote')return ok(res,{partsRequest:await withScheduleLock(()=>addSupplierQuote(input,user.email))});
  if(action==='approve-parts-estimate')return ok(res,{partsRequest:await withScheduleLock(()=>approvePartsEstimate(input,user.email))});
+ if(action==='create-customer-quote')return ok(res,await withScheduleLock(()=>createCustomerQuote(input,user.email)),201);
+ if(action==='mark-customer-quote-sent')return ok(res,{partsRequest:await withScheduleLock(()=>markCustomerQuoteSent(input,user.email))});
+ if(action==='attach-square-link')return ok(res,{partsRequest:await withScheduleLock(()=>attachSquareLink(input,user.email))});
+ if(action==='copy-estimate-to-job')return ok(res,await withScheduleLock(()=>copyEstimateToJob(input,user.email)));
  if(action==='create')return await withScheduleLock(async()=>{const customer=await resolveCustomer(input,user.email,{fallback:input}),vehicle=await resolveVehicle(input,user.email,customer,{fallback:input}),job=manualJob(input,user.email,customer,vehicle),reference=await reserveReference(job.id);job.reference=reference;try{await writeJson(jobPath(job.id),job);}catch(error){await releaseReference(reference,job.id).catch(()=>{});throw error;}await touchJobs('created');return ok(res,{id:job.id,reference,job:publicJob(job)},201);});
  if(action==='retry-notification'){assert(typeof input.id==='string','Choose a request.',400);return ok(res,{notification:await notifyNewRequest(input.id)});}
  if(['trash','restore','purge'].includes(action))return await withScheduleLock(async()=>{

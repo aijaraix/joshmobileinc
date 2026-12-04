@@ -8,7 +8,8 @@ mobile.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{mobile.h
 const form=$('booking-form'),review=$('request-review');
 const continuityKey='jm-intake-continuity-v1';
 let files=[],objectUrls=[],preparedData=null,preparedWebsite='',requestId='',continuationProof='',onlineConnected=null,fileSignature='',savedRequest=null,received=new Set();
-const track=(event,detail={})=>{const payload={event,...detail};document.dispatchEvent(new CustomEvent('joshmobile:event',{detail:payload}));if(Array.isArray(window.dataLayer))window.dataLayer.push(payload);};
+const track=(event,detail={})=>{const payload={event,...detail};document.dispatchEvent(new CustomEvent('joshmobile:event',{detail:payload}));if(Array.isArray(window.dataLayer))window.dataLayer.push(payload);const names={page_view:'page_view',call_link_opened:'call_click',sms_link_opened:'text_click',booking_link_opened:'booking_click'};if(names[event]){try{fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event:names[event],path:location.pathname}),keepalive:true,cache:'no-store'}).catch(()=>{});}catch{}}};
+track('page_view');document.addEventListener('click',event=>{const link=event.target.closest?.('a[href]');if(!link)return;const href=link.getAttribute('href')||'';if(href.startsWith('tel:'))track('call_link_opened');else if(href.startsWith('sms:')&&link.id!=='send-sms')track('sms_link_opened');else if(href==='#book')track('booking_link_opened');});
 const random=()=>crypto.getRandomValues(new Uint8Array(32)).reduce((s,b)=>s+String.fromCharCode(b),'');
 const makeProof=()=>btoa(random()).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const getContinuity=()=>{try{return JSON.parse(sessionStorage.getItem(continuityKey)||'null');}catch{return null;}};

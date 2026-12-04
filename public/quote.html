@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3266">
+<meta property="og:image" content="https://joshmobileinc.com/assets/josh-mobile-share-blue-v3.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="apple-touch-icon" href="/assets/josh-mobile-touch-icon-blue-v4.png">
+<title>Your Josh Mobile estimate</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#183c64;background:#f2f7fc;font-synthesis:none}*{box-sizing:border-box}body{margin:0;padding:24px 14px}.card{max-width:640px;margin:8vh auto;background:#fff;border:1px solid #d7e5f2;border-radius:18px;padding:clamp(22px,5vw,42px);box-shadow:0 18px 50px #153b6414}.brand{color:#0b3b73;font-weight:800;letter-spacing:.02em}.eyebrow{margin:26px 0 6px;color:#637c96;font-size:12px;font-weight:700;text-transform:uppercase}h1{margin:0 0 12px;font-size:clamp(25px,6vw,36px);color:#123b6a}.intro,.message{color:#536d89;line-height:1.55}.lines{margin:24px 0;border-top:1px solid #dce7f1}.line{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid #e7eef5}.line span{overflow-wrap:anywhere}.line strong{white-space:nowrap}.line.total{font-size:19px;font-weight:800;color:#0b3b73}.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}.actions a,.actions button{min-height:48px;display:grid;place-items:center;padding:11px 16px;border-radius:10px;border:1px solid #0b3b73;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.primary{background:#0b3b73;color:#fff}.secondary{background:#fff;color:#0b3b73}.actions [hidden]{display:none}.pay{width:100%;margin-top:12px;min-height:48px;border:0;border-radius:10px;background:#167247;color:white;font:inherit;font-weight:800;text-decoration:none;display:grid;place-items:center}.pay[hidden]{display:none}.message{min-height:1.5em;margin-top:16px}.foot{border-top:1px solid #e7eef5;margin-top:26px;padding-top:16px;font-size:12px;color:#6b8199}@media(max-width:480px){body{padding:12px}.card{margin:3vh auto}.actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="card">
+<div class="brand">JOSH MOBILE</div>
+<p class="eyebrow">Customer estimate</p>
+<h1 id="title">Your estimate</h1>
+<p class="intro">Review the estimate below. Your response is recorded for Josh Mobile. It does not schedule work or charge a payment method.</p>
+<div id="lines" class="lines" aria-live="polite"></div>
+<div id="decision-actions" class="actions" hidden>
+<button id="approve" class="primary" type="button">Approve estimate</button>
+<button id="decline" class="secondary" type="button">Decline estimate</button>
+</div>
+<a id="pay" class="pay" href="#" target="_blank" rel="noopener noreferrer" hidden>Pay with Square</a>
+<p id="message" class="message" role="status">Loading your estimate…</p>
+<div class="foot">Questions about this estimate? Contact Josh Mobile using the contact details you already have.</div>
+</main>
+<script type="module" src="/quote.js"></script>
+</body>
+</html>
