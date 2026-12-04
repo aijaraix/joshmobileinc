@@ -21,10 +21,11 @@ import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
 import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
+import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
-const ownerEmail=()=>ADMINS[0];
+export const ownerEmail=()=>ADMINS[0];
 const activeStatuses=new Set(APPOINTMENT_STATUSES);
 const websiteRequest=job=>job?.source!=='manual';
 const DEFAULT_SERVICE_CATALOG=Object.freeze([
@@ -42,7 +43,7 @@ async function startSession(email,hash,res){
  await writeJson(`sessions/${digest(sid)}.json`,{email,exp,version:digest(hash)});
  res.setHeader('Set-Cookie',cookie(sign({email,sid,exp})));
 }
-async function session(req){
+export async function session(req){
  const data=unsign(cookieFrom(req));
  if(!data||!ADMINS.includes(data.email)||!/^[a-f0-9]{64}$/.test(data.sid||''))return null;
  const [stored,person]=await Promise.all([readJson(`sessions/${digest(data.sid)}.json`),account(data.email)]);
@@ -224,6 +225,7 @@ export default async function handler(req,res){try{
   assert(user.email===ownerEmail(),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
   const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=file.pathname.replace(process.env.JM_DATA_PREFIX||'','').slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(file.pathname.replace(process.env.JM_DATA_PREFIX||'',''));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
  }
+ if(req.method==='GET'&&action==='photos'){assert(user.email===ownerEmail(),'Owner access required.',403);const [photos,workPosts]=await Promise.all([allPhotos(),allWorkPosts()]);return ok(res,{photos:photos.map(({uploadHash,uploadUntil,pendingSize,...photo})=>photo),workPosts});}
  if(req.method==='GET'&&action==='changes')return ok(res,{marker:await jobMarker()});
  if(req.method==='GET'&&action==='availability')return ok(res,{availability:await settings()});
  if(req.method==='GET'&&action==='push-status'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await ownerPushStatus()});}
@@ -239,6 +241,19 @@ export default async function handler(req,res){try{
  if(action==='push-test'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await sendOwnerPushTest()});}
  if(action==='push-retry'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await retryOwnerPushRequest(input.id)});}
  if(action==='mark-quote-sent')return ok(res,{job:await markQuoteSent(input,user.email)});
+ if(action==='photo-upload-token'){
+  assert(user.email===ownerEmail(),'Owner access required.',403);assert(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=PHOTO_MAX_BATCH,'Choose between 1 and 20 photos.',400);
+  const uploads=[];
+  for(const file of input.files){const size=Number(file.size),name=text(file.name||'Photo',180);assert(Number.isSafeInteger(size)&&size>0&&size<=PHOTO_MAX_BYTES,'Compressed photos must be 3 MB or smaller.',413);assert(Number(file.originalSize)>0&&Number(file.originalSize)<=PHOTO_MAX_ORIGINAL_BYTES,'Original photos must be 12 MB or smaller.',413);let row,token=randomBytes(32).toString('hex');
+   if(file.id){const prior=await getPhoto(file.id);assert(prior,'Photo not found.',404);row=await updatePhoto(file.id,{name,status:prior.value.status,uploadHash:digest(token),uploadUntil:Date.now()+10*60*1000,pendingSize:size});}
+   else row=await createPendingPhoto({name,size,uploadHash:digest(token)});
+   uploads.push({id:row.id,token,path:photoBlobPath(row.id),size});
+  }return ok(res,{uploads},201);
+ }
+ if(action==='photo-edit'){assert(user.email===ownerEmail(),'Owner access required.',403);const photo=await updatePhoto(input.id,{name:text(input.name,180),alt:text(input.alt,240),tags:Array.isArray(input.tags)?input.tags:[],sortOrder:Number.isFinite(Number(input.sortOrder))?Number(input.sortOrder):Date.now()});return ok(res,{photo});}
+ if(action==='photo-delete'){assert(user.email===ownerEmail(),'Owner access required.',403);await removePhoto(input.id);return ok(res,{deleted:true});}
+ if(action==='work-post-save'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{workPost:await saveWorkPost(input,user.email)});}
+ if(action==='work-post-delete'){assert(user.email===ownerEmail(),'Owner access required.',403);await removeWorkPost(input.id);return ok(res,{deleted:true});}
  if(action==='logout'){await remove(`sessions/${digest(user.sid)}.json`);res.setHeader('Set-Cookie',cookie('',0));return ok(res);}
  if(action==='change-password'){await rate('password:'+user.email,6);const person=await account(user.email);assert(await verifyPassword(input.oldPassword,person.value.hash),'Current password was not accepted.',400);assert(typeof input.newPassword==='string'&&input.newPassword.length>=12&&input.newPassword.length<=128,'Choose a password of 12–128 characters.',400);assert(input.newPassword!==input.oldPassword,'Use a different password.',400);const hash=await passwordHash(input.newPassword);await writeJson(accountPath(user.email),{...person.value,hash,changedAt:now()},person.etag);res.setHeader('Set-Cookie',cookie('',0));return ok(res,{signOut:true});}
  if(action==='availability'){const next=validateSettings(input),saved=await withScheduleLock(async()=>{const old=await readJson(SETTINGS_PATH);await writeJson(SETTINGS_PATH,next,old?.etag);return next;});return ok(res,{availability:saved,conflicts:await confirmedConflicts(saved)});}

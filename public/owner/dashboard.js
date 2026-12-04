@@ -17,7 +17,7 @@ let pendingDeepLink=requestedReference,pendingRecordId=initialRecordId;
 const initialSection=params.get('view')||((requestedReference||initialRecordId)?'leads':'overview');if(params.has('activate')){activation={token:params.get('activate'),email:params.get('email')||''};history.replaceState(null,'',location.pathname);$('login-email').value=activation.email;$('login-email').readOnly=true;$('login-password').autocomplete='new-password';$('confirm-label').hidden=false;$('confirm-password').required=true;msg('login-title','Set up your account.');msg('login-submit','Create password & sign in');msg('login-subtitle','Choose a private password of at least 12 characters. Your activation link can be used once.');}
 const currentMonth=new Date().toISOString().slice(0,7);$('value-start').value=currentMonth;$('value-end').value=currentMonth;
 const isOwner=()=>isOwnerEmail(ownerEmail);
-function updateOwnerOnlyUi(){const owner=isOwner();$('telegram-test').hidden=!owner;$('phone-alert-settings').hidden=!owner;$('show-deleted').hidden=!owner;$('value-nav').hidden=!owner;const trashNav=document.querySelector('#crm-nav [data-section="trash"]');if(trashNav)trashNav.hidden=!owner;if(!owner)hideRequestToast();}
+function updateOwnerOnlyUi(){const owner=isOwner();$('telegram-test').hidden=!owner;$('phone-alert-settings').hidden=!owner;$('show-deleted').hidden=!owner;$('value-nav').hidden=!owner;const trashNav=document.querySelector('#crm-nav [data-section="trash"]');if(trashNav)trashNav.hidden=!owner;const photosNav=document.querySelector('#crm-nav [data-section="photos"]');if(photosNav)photosNav.hidden=!owner;if(!owner)hideRequestToast();}
 function showLogin(){activation=null;closeCrmNav();hideRequestToast();$('login-email').readOnly=false;$('confirm-label').hidden=true;$('confirm-password').required=false;$('login-password').autocomplete='current-password';msg('login-title','Welcome back.');msg('login-submit','Sign in');$('login-screen').hidden=false;$('dashboard-screen').hidden=true;$('signout').hidden=true;jobs=[];selected=null;$('jobs-list').replaceChildren();$('detail-media').replaceChildren();}
 function showDashboard(email){ownerEmail=email;updateOwnerOnlyUi();activation=null;$('login-screen').hidden=true;$('dashboard-screen').hidden=false;$('signout').hidden=false;msg('admin-email',email);msg('today-date',new Date().toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric'})+' · Eastern time');setSection(sectionConfig[initialSection]?initialSection:'overview','replace');if(isOwner())refreshPushStatus();load();loadCrm();}
 const currencyInput=value=>Number.isSafeInteger(value)?(value/100).toFixed(2):'';
@@ -73,6 +73,7 @@ const sectionConfig={
  messages:{title:'Messages & Follow-ups',pane:'records-view',filter:'messages',description:'Manual contact history and follow-up notes. No messages send automatically.'},
  availability:{title:'Availability',pane:'availability-view',filter:'availability'},
  settings:{title:'Settings',pane:'settings-view',filter:'settings'},
+ photos:{title:'Photos',pane:'photos-view',filter:'photos'},
  pricing:{title:'Pricing',pane:'pricing-view',filter:'pricing'},
  parts:{title:'Parts & Suppliers',pane:'parts-view',filter:'parts'}
 };
@@ -91,6 +92,7 @@ function confirmDiscard(){
 function setSection(next,historyMode='push'){
  if(next==='trash'&&!isOwner())next='jobs';
  if(next==='value'&&!isOwner())next='overview';
+ if(next==='photos'&&!isOwner())next='overview';
  const config=sectionConfig[next];if(!config)return false;
  if(!confirmDiscard())return false;
  section=next;filter=config.filter;
@@ -106,6 +108,7 @@ function setSection(next,historyMode='push'){
  selected=null;$('job-detail').hidden=true;$('empty-detail').hidden=false;$('back-to-list').hidden=true;$('workspace-grid').classList.remove('has-selection');
  document.querySelectorAll('#crm-nav [data-section]').forEach(button=>{const active=button.dataset.section===next;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
  closeCrmNav();if(next==='availability')loadAvailability();if(next==='value')loadValue();if(next==='settings'&&ownerEmail==='joshmobileinc@gmail.com')refreshPushStatus();if(next==='pricing')renderServiceCatalog();if(next==='parts')renderPartsList();
+ if(next==='photos')window.dispatchEvent(new Event('jm:photos-open'));
  render();if(historyMode!=='none')syncNav(historyMode);
  if(historyMode==='push')window.scrollTo({top:0,behavior:'instant'});
  return true;
