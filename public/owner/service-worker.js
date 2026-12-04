@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='jm-owner-shell-v3';
+const CACHE='jm-owner-shell-v4';
 const SHELL=['/owner','/owner/','/owner/dashboard.css','/owner/dashboard.js','/owner/crm-model.mjs','/owner/owner-access.mjs','/owner/catalog-pricing.mjs','/owner/manifest.webmanifest','/owner/app-icon.svg','/owner/app-icon-192.png','/owner/app-icon-512.png','/assets/jm-mark.svg','/assets/josh-mobile-touch-icon-blue-v4.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

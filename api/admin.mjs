@@ -4,7 +4,7 @@ import {ADMINS,SECRET,text,digest,same,passwordHash,verifyPassword,sign,unsign,c
 import {
  available,readJson,writeJson,remove,account,accountPath,rate,clientIp,jobById,jobPath,allJobs,
  customerById,customerPath,allCustomers,vehicleById,vehiclePath,allVehicles,partsRequestById,
- partsRequestPath,allPartsRequests,serviceCatalogPath,partsSettingsPath,getMedia,mediaPath,
+ partsRequestPath,allPartsRequests,listAll,serviceCatalogPath,partsSettingsPath,getMedia,mediaPath,
  withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker
 } from '../lib/private-store.mjs';
 import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedConflicts} from '../lib/availability.mjs';
@@ -19,6 +19,7 @@ import {
 } from '../lib/parts-workflow.mjs';
 import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
+import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
@@ -117,7 +118,7 @@ function manualJob(input,user,customer,vehicle){
  let appointmentAt=rawAt?dateValue(rawAt):'';
  if(requiresFutureSlot(status)){assert(appointmentAt&&Date.parse(appointmentAt)>Date.now(),'Choose a future appointment date and time.',400);assert(text(input.address,240)||customer.address,'Address is required before scheduling an appointment.',400);assert(text(input.city,100)||customer.city,'City is required before scheduling an appointment.',400);}
  if(status==='completed')assert(!appointmentAt||Date.parse(appointmentAt)<=Date.now(),'A completed historical job must have a past appointment.',400);if(status==='requested')appointmentAt='';
- return {id:randomUUID(),createdAt:stamp,updatedAt:stamp,version:1,source:'manual',status,customerId:customer.id,vehicleId:vehicle?.id||'',...contact,...snapshot,service:text(input.service,100),description:text(input.description,1800),address:text(input.address,240)||customer.address||'',city:text(input.city,100)||customer.city||'',date:text(input.date,10),time:text(input.time,40),locationType:text(input.locationType,80)||'Come to my location',appointmentAt,durationMinutes:duration,privateNotes:text(input.privateNotes,6000),partsTools:text(input.partsTools,4000),...pricingFields(input),media:[],attachments:[],attachmentStatus:{expected:0,received:0,failed:[]},notification:{state:'manual',eventId:''},timeline:[activity(user,'created',status==='completed'?'Historical completed job entered by staff.':'Customer/job entered by staff.')],updatedBy:user};
+ return {id:randomUUID(),createdAt:stamp,updatedAt:stamp,version:1,source:'manual',status,customerId:customer.id,vehicleId:vehicle?.id||'',...contact,...snapshot,service:text(input.service,100),description:text(input.description,1800),address:text(input.address,240)||customer.address||'',city:text(input.city,100)||customer.city||'',date:text(input.date,10),time:text(input.time,40),locationType:text(input.locationType,80)||'Come to my location',appointmentAt,durationMinutes:duration,privateNotes:text(input.privateNotes,6000),partsTools:text(input.partsTools,4000),...pricingFields(input),paymentRecordedAt:['paid','partially_paid'].includes(input.paymentStatus)?stamp:'',media:[],attachments:[],attachmentStatus:{expected:0,received:0,failed:[]},notification:{state:'manual',eventId:''},timeline:[activity(user,'created',status==='completed'?'Historical completed job entered by staff.':'Customer/job entered by staff.')],updatedBy:user};
 }
 function escapeICS(value){return String(value||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,'\\$&').replace(/\r/g,'');}
 function calendar(job){
@@ -134,6 +135,7 @@ async function updateJob(input,user){
  const status=normalizeJobStatus(input.status,old.status),duration=Number(input.durationMinutes===undefined?old.durationMinutes||60:input.durationMinutes);assert(Number.isInteger(duration)&&duration>=30&&duration<=480,'Duration must be 30–480 minutes.',400);
  const contact=jobContactSnapshot(input,old),vehicle=jobVehicleSnapshot(input,old),at=Object.hasOwn(input,'appointmentAt')?String(input.appointmentAt||''):old.appointmentAt||'';let appointmentAt=at?dateValue(at):'';
  const next={...old,...contact,...vehicle,status,durationMinutes:duration,service:field(input,'service',100,old.service||''),description:field(input,'description',1800,old.description||''),date:field(input,'date',10,old.date||''),time:field(input,'time',40,old.time||''),address:field(input,'address',240,old.address||''),city:field(input,'city',100,old.city||''),privateNotes:field(input,'privateNotes',6000,old.privateNotes||''),partsTools:field(input,'partsTools',4000,old.partsTools||''),...pricingFields(input,old),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[])]};
+ next.paymentRecordedAt=['paid','partially_paid'].includes(next.paymentStatus)&&next.paymentStatus!==old.paymentStatus?now():(old.paymentRecordedAt||'');
  if(requiresFutureSlot(status)){
   assert(next.address&&next.city,'Address and city are required before scheduling an appointment.',400);assert(appointmentAt&&Date.parse(appointmentAt)>Date.now()&&Date.parse(appointmentAt)<Date.now()+365*86400000,'Choose a future appointment within one year.',400);
   const changed=!activeStatuses.has(old.status)||old.appointmentAt!==appointmentAt||old.durationMinutes!==duration;if(changed)await enforceConfirmedSlot(appointmentAt,duration,next.id);
@@ -147,6 +149,9 @@ async function updateJob(input,user){
 async function addMessage(input,user){
  const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this lead from Trash before editing it.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);const note=text(input.text,2000);assert(note,'Enter what was discussed.',400);assert(['sms','whatsapp','call','note'].includes(input.channel),'Choose a communication type.',400);
  const next={...old,version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,input.channel,note)]};assert(next.timeline.length<=1000,'Conversation history capacity reached; contact your administrator.',409);await writeJson(jobPath(next.id),next,row.etag);await touchJobs('message');return next;
+}
+async function markQuoteSent(input,user){
+ assert(user===ownerEmail(),'Owner access required.',403);const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this job before recording a quote.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);assert(Number.isSafeInteger(old.finalJobTotalCents)||Number.isSafeInteger(old.quotedTotalCents),'Record quoted parts and/or labor before marking a quote sent.',409);assert(!old.quoteSentAt,'A quote sent date is already recorded for this job.',409);const stamp=now(),next={...old,quoteSentAt:stamp,version:old.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'quote_sent','Owner recorded that a quote was sent. No message was sent by this action.')]};await writeJson(jobPath(next.id),next,row.etag);await touchJobs('quote-sent-recorded');return next;
 }
 async function createPartsRequest(input,user){
  const jobRow=await jobById(input.jobId);assert(jobRow,'Choose an existing customer job before creating a parts request.',404);const linked=await ensureJobRelations(jobRow,user);assert(linked.vehicle,'Add the customer vehicle before creating a parts request.',409);
@@ -177,6 +182,10 @@ export default async function handler(req,res){try{
  if(req.method==='GET'&&action==='session')return ok(res,{email:user.email});
  if(req.method==='GET'&&action==='jobs'){const [jobs,marker]=await Promise.all([allJobs(),jobMarker()]);return ok(res,{jobs:jobs.map(publicJob),marker});}
  if(req.method==='GET'&&action==='crm'){const [customers,vehicles,partsRequests,items,pricing]=await Promise.all([allCustomers(),allVehicles(),allPartsRequests(),catalog(),partsSettings()]);return ok(res,{customers,vehicles,partsRequests,serviceCatalog:items,partsSettings:pricing});}
+ if(req.method==='GET'&&action==='value'){
+  assert(user.email===ownerEmail(),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
+  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=file.pathname.replace(process.env.JM_DATA_PREFIX||'','').slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(file.pathname.replace(process.env.JM_DATA_PREFIX||'',''));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
+ }
  if(req.method==='GET'&&action==='changes')return ok(res,{marker:await jobMarker()});
  if(req.method==='GET'&&action==='availability')return ok(res,{availability:await settings()});
  if(req.method==='GET'&&action==='push-status'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await ownerPushStatus()});}
@@ -191,6 +200,7 @@ export default async function handler(req,res){try{
  if(action==='push-unsubscribe'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await removeOwnerPushSubscription(input.subscription)});}
  if(action==='push-test'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await sendOwnerPushTest()});}
  if(action==='push-retry'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await retryOwnerPushRequest(input.id)});}
+ if(action==='mark-quote-sent')return ok(res,{job:await markQuoteSent(input,user.email)});
  if(action==='logout'){await remove(`sessions/${digest(user.sid)}.json`);res.setHeader('Set-Cookie',cookie('',0));return ok(res);}
  if(action==='change-password'){await rate('password:'+user.email,6);const person=await account(user.email);assert(await verifyPassword(input.oldPassword,person.value.hash),'Current password was not accepted.',400);assert(typeof input.newPassword==='string'&&input.newPassword.length>=12&&input.newPassword.length<=128,'Choose a password of 12–128 characters.',400);assert(input.newPassword!==input.oldPassword,'Use a different password.',400);const hash=await passwordHash(input.newPassword);await writeJson(accountPath(user.email),{...person.value,hash,changedAt:now()},person.etag);res.setHeader('Set-Cookie',cookie('',0));return ok(res,{signOut:true});}
  if(action==='availability'){const next=validateSettings(input),saved=await withScheduleLock(async()=>{const old=await readJson(SETTINGS_PATH);await writeJson(SETTINGS_PATH,next,old?.etag);return next;});return ok(res,{availability:saved,conflicts:await confirmedConflicts(saved)});}
