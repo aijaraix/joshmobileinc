@@ -77,6 +77,7 @@
 <div class="crm-sidebar-brand"><span class="crm-sidebar-mark">JM</span><div><strong>Josh Mobile</strong><small>Private CRM</small></div></div>
 <nav id="crm-nav" aria-label="Workspace sections">
 <button type="button" data-section="overview" class="active" aria-current="page"><span>Overview</span></button>
+<button type="button" data-section="value" id="value-nav" hidden><span>Value we brought you</span></button>
 <button type="button" data-section="leads"><span>New Requests</span><span id="nav-count-leads" class="nav-count">0</span></button>
 <button type="button" data-section="appointments"><span>Appointments</span><span id="nav-count-appointments" class="nav-count">0</span></button>
 <button type="button" data-section="customers"><span>Customers</span></button>
@@ -121,6 +122,13 @@
 <article><p class="tag">REQUEST PIPELINE</p><h2>Review new leads</h2><p>New website requests stay separate from booked appointments until a time is confirmed.</p><button type="button" class="outline" data-go-section="leads">Open new requests ↗</button></article>
 <article><p class="tag">SCHEDULE</p><h2>Upcoming appointments</h2><p>Only confirmed jobs with a future appointment appear in this list.</p><button type="button" class="outline" data-go-section="appointments">Open appointments ↗</button></article>
 </div>
+</section>
+<section id="value-view" class="module-pane" hidden aria-label="Value we brought you">
+<div class="records-heading"><div><button class="overview-return" type="button" data-go-section="overview">← Overview</button><h2>Value we brought you</h2><p class="subtle">Monthly totals from first-party site activity and records saved in this workspace. No customer details appear here.</p></div></div>
+<section class="owner-card value-report-card">
+<form id="value-range-form" class="value-range-form"><label>From month<input id="value-start" type="month" required></label><label>Through month<input id="value-end" type="month" required></label><button class="primary" type="submit">Update report</button></form>
+<p id="value-report-note" class="subtle" role="status">Loading monthly totals…</p><div id="value-months" class="value-months" aria-live="polite"></div>
+</section>
 </section>
 <section id="records-view" class="module-pane" hidden>
 <div class="records-heading"><div><button id="requests-overview" class="overview-return" type="button">← Overview</button><h2 id="module-title">New Requests</h2><p id="module-description" class="subtle">Review requests that are waiting for staff follow-up.</p></div></div>
@@ -278,6 +286,7 @@
 </div>
 <div class="detail-block">
 <h3>Appointment & preparation</h3>
+<aside id="paid-install-next-step" class="paid-install-next-step" hidden><strong>Payment recorded — next: schedule the install.</strong><span>Confirm the date and time with the customer using the existing appointment fields below. No second calendar is needed.</span><button id="focus-install-appointment" class="primary" type="button">Schedule install appointment</button></aside>
 <div class="form-grid">
 <label>Status<select id="job-status-input" name="status">
 <option value="requested">New request</option>
@@ -310,6 +319,7 @@
 <div class="pricing-block">
 <h3>Estimates and pricing</h3>
 <p class="subtle">Staff-entered amounts only. Quoted prices are not payments, invoices or live wholesale quotes. Taxes and additional fees are not calculated.</p>
+<div class="inline-actions quote-sent-action"><button id="mark-quote-sent" class="outline" type="button" hidden>Mark quote sent</button><span id="quote-sent-status" class="subtle" role="status"></span></div>
 <div class="form-grid">
 <label>Quoted parts ($)<input id="quoted-parts" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0.00"></label>
 <label>Quoted labor ($)<input id="quoted-labor" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0.00"></label>
@@ -421,7 +431,10 @@
 </div><button class="outline" type="submit">Save researched quote</button><p id="quote-save-message" class="message" role="status"></p></form>
 <div id="parts-quotes" class="quote-list"></div>
 </section>
-<section class="detail-block"><h3>Estimate approval</h3><p id="parts-estimate" class="fitment-summary"></p><button id="approve-parts-estimate" class="primary" type="button">Approve for manual customer discussion</button><p class="subtle">Only Josh can approve an estimate. Approval sends no message and never charges or orders anything.</p></section>
+<section class="detail-block"><h3>Estimate approval</h3><p id="parts-estimate" class="fitment-summary"></p><button id="approve-parts-estimate" class="primary" type="button">Approve for manual customer discussion</button><p class="subtle">Only Josh can approve an estimate. Approval sends no message and never charges or orders anything.</p>
+<div class="customer-quote-tools"><h4>Customer quote link</h4><p id="customer-quote-status" class="subtle">Create a private quote link after approving the estimate. Copy it and send it yourself.</p><div class="inline-actions"><button id="create-customer-quote" class="outline" type="button">Create quote link</button><button id="copy-customer-quote-link" class="outline" type="button" hidden>Copy customer link</button><button id="mark-customer-quote-sent" class="outline" type="button" hidden>Mark link sent</button><button id="copy-estimate-to-job" class="outline" type="button" hidden>Copy estimate to job quote</button></div>
+<form id="square-link-form" class="form-grid" hidden><label class="wide">Square estimate / invoice payment link<input id="square-payment-link" type="url" maxlength="2048" placeholder="https://square.link/…"></label><button class="outline" type="submit">Attach Square link</button></form><p id="customer-quote-message" class="message" role="status"></p></div>
+</section>
 </div>
 </section>
 </div>
