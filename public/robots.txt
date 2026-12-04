@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
-Disallow: /owner/
+Allow: /api/work
+Disallow: /owner
 Disallow: /api/
 Sitemap: https://joshmobileinc.com/sitemap.xml
+Sitemap: https://joshmobileinc.com/api/work-sitemap
