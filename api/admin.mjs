@@ -67,7 +67,7 @@ async function saveCatalog(items,user){
  const normalized=items.map(item=>normalizeCatalogItem(item,item));assert(new Set(normalized.map(item=>item.id)).size===normalized.length,'Each service catalog ID must be unique.',400);
  const previous=await readJson(serviceCatalogPath),value={items:normalized,updatedAt:now(),updatedBy:user};await writeJson(serviceCatalogPath,value,previous?.etag);await touchJobs('service-catalog');return value.items;
 }
-async function partsSettings(){const row=await readJson(partsSettingsPath);return {...DEFAULT_PARTS_SETTINGS,...(row?.value||{})};}
+async function partsSettings(){const row=await readJson(partsSettingsPath),saved={...DEFAULT_PARTS_SETTINGS,...(row?.value||{})};return {...saved,...validatePartsSettings({},saved)};}
 async function savePartsSettings(input,user){const row=await readJson(partsSettingsPath),next={...validatePartsSettings(input,row?.value||DEFAULT_PARTS_SETTINGS),updatedAt:now(),updatedBy:user};await writeJson(partsSettingsPath,next,row?.etag);await touchJobs('parts-pricing-settings');return next;}
 
 async function createCustomer(input,user){
@@ -158,7 +158,7 @@ async function updatePartsRequest(input,user){
  const next={...old,...fields,workflow:{...readiness,updatedAt:now()},proposedEstimateCents:proposedEstimate(selected,await partsSettings(),fields),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'edited','Updated parts lookup details.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-request-updated');return next;
 }
 async function addSupplierQuote(input,user){
- const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);const quote={id:randomUUID(),...supplierQuoteFields(input),checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40),settings=await partsSettings();
+ const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);const settings=await partsSettings(),quote={id:randomUUID(),...supplierQuoteFields(input),markupPercent:settings.markupPercent,salesTaxPercent:settings.salesTaxPercent,checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40);
  const next={...old,quotes,selectedQuoteId:quote.id,status:['draft','lookup_needed','researching'].includes(old.status)?'quoted':old.status,proposedEstimateCents:proposedEstimate(quote,settings,old),approval:{state:'requires_owner_approval',approvedAt:'',approvedBy:''},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'supplier_quote','Manual supplier quote recorded. Verify fitment before communicating a price.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('supplier-quote-recorded');return next;
 }
 async function approvePartsEstimate(input,user){

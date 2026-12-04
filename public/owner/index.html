@@ -409,11 +409,12 @@
 <h3>Manual supplier quote</h3><p class="subtle">Enter only a price and availability Josh actually researched. This does not fetch, order, or claim compatibility.</p>
 <form id="supplier-quote-form"><div class="form-grid">
 <label class="wide">Catalog item <small>(optional; fills blank quote prices only)</small><input id="quote-catalog-item" list="catalog-item-options" maxlength="100" placeholder="Choose a service or common part"></label>
-<label>Supplier<input id="quote-supplier" maxlength="120"></label>
+<label>Supplier<input id="quote-supplier" maxlength="120" value="AutoZone Pro"></label>
 <label>Supplier SKU <small>(optional)</small><input id="quote-sku" maxlength="120"></label>
 <label>Part number <small>(optional)</small><input id="quote-part-number" maxlength="100"></label>
 <label>Supplier price ($)<input id="quote-supplier-price" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
 <label>Retail price ($) <small>(optional)</small><input id="quote-retail-price" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
+<label class="wide checkbox-label"><input id="quote-add-sales-tax" type="checkbox"> <span id="quote-tax-label">Add 7% sales tax</span></label>
 <label>Availability<input id="quote-availability" maxlength="240" placeholder="In stock, 2 days, call store…"></label>
 <label class="wide">Supplier source URL <small>(optional)</small><input id="quote-source-url" type="url" maxlength="2048" placeholder="https://…"></label>
 <label class="wide">Quote notes<textarea id="quote-notes" rows="2" maxlength="4000"></textarea></label>
@@ -491,9 +492,10 @@
 <div class="records-heading"><div><button class="overview-return" type="button" data-go-section="overview">← Overview</button><h2>Pricing</h2><p class="subtle">Private service and common-part defaults. Catalog edits never rewrite a saved job or supplier quote.</p></div></div>
 <div class="owner-card pricing-page-card">
 <h3>Parts estimate helper</h3>
-<p class="subtle">The markup is a reference for setting a customer price. A per-item customer price always stands on its own; nothing here creates an invoice, tax, charge, order, or customer message.</p>
+<p class="subtle">Parts markup and optional quote tax are estimate references. A per-item customer price always stands on its own; nothing here creates an invoice, charge, order, or customer message.</p>
 <form id="parts-pricing-settings-form" class="form-grid">
-<label>Global parts markup (%) <small>(optional helper)</small><input id="parts-markup-percent" type="number" inputmode="decimal" min="0" max="500" step="0.01" placeholder="e.g. 25"></label>
+<label>Global parts markup (%)<input id="parts-markup-percent" type="number" inputmode="decimal" min="0" max="500" step="0.01" value="30" required></label>
+<label>Parts quote sales tax (%)<input id="parts-sales-tax-percent" type="number" inputmode="decimal" min="0" max="100" step="0.01" value="7" required></label>
 <label>Default labor for parts estimate ($) <small>(optional)</small><input id="parts-default-labor" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
 <div class="wide"><button class="outline" type="submit">Save parts estimate defaults</button><p id="parts-settings-message" class="message" role="status"></p></div>
 </form>
