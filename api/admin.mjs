@@ -5,7 +5,7 @@ import {
  available,readJson,writeJson,remove,account,accountPath,rate,clientIp,jobById,jobPath,allJobs,
  customerById,customerPath,allCustomers,vehicleById,vehiclePath,allVehicles,partsRequestById,
  partsRequestPath,allPartsRequests,listAll,serviceCatalogPath,partsSettingsPath,customerQuotePath,getMedia,mediaPath,
- withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker
+ withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker,relativePath
 } from '../lib/private-store.mjs';
 import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedConflicts} from '../lib/availability.mjs';
 import {pricingFields} from '../lib/staff-pricing.mjs';
@@ -211,7 +211,7 @@ async function copyEstimateToJob(input,user){
 }
 
 export default async function handler(req,res){try{
- guard(req,res);assert(available()&&SECRET().length>=40,'Staff sign-in is temporarily unavailable.',503);const action=String(req.query?.action||'');
+ guard(req,res);if(!available()||SECRET().length<40){const message=process.env.VERCEL_ENV==='preview'?"Staff sign-in isn't set up on this preview yet.":'The service is temporarily unavailable. Please retry later.';throw Object.assign(new Error(message),{status:503,exposePublicMessage:true});}const action=String(req.query?.action||'');
  if(req.method==='POST'&&['login','activate'].includes(action)){
   const input=body(req),email=text(input.email,180).toLowerCase();await rate('auth-ip:'+clientIp(req),30);await rate('auth-email:'+email,12);assert(ADMINS.includes(email),'Email or credentials were not accepted.',401);const person=await account(email);
   if(action==='activate'){const role=email===ADMINS[0]?'OWNER':'MANAGER',expiry=Number(process.env.JM_INVITE_EXPIRES||0);assert(!person&&expiry>Date.now()&&same(digest(text(input.token,160)),process.env[`JM_${role}_INVITE_HASH`]||''),'This activation link is invalid, expired, or already used. Sign in or contact your site administrator.',401);assert(typeof input.password==='string'&&input.password.length>=12&&input.password.length<=128,'Choose a password of 12–128 characters.',400);const hash=await passwordHash(input.password);await writeJson(accountPath(email),{hash,createdAt:now(),changedAt:now()});await startSession(email,hash,res);return ok(res,{email});}
@@ -223,7 +223,7 @@ export default async function handler(req,res){try{
  if(req.method==='GET'&&action==='crm'){const [customers,vehicles,partsRequests,items,pricing]=await Promise.all([allCustomers(),allVehicles(),allPartsRequests(),catalog(),partsSettings()]);return ok(res,{customers,vehicles,partsRequests,serviceCatalog:items,partsSettings:pricing});}
  if(req.method==='GET'&&action==='value'){
   assert(user.email===ownerEmail(),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
-  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=file.pathname.replace(process.env.JM_DATA_PREFIX||'','').slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(file.pathname.replace(process.env.JM_DATA_PREFIX||'',''));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
+  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=relativePath(file.pathname).slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(relativePath(file.pathname));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
  }
  if(req.method==='GET'&&action==='photos'){assert(user.email===ownerEmail(),'Owner access required.',403);const [photos,workPosts]=await Promise.all([allPhotos(),allWorkPosts()]);return ok(res,{photos:photos.map(({uploadHash,uploadUntil,pendingSize,...photo})=>photo),workPosts});}
  if(req.method==='GET'&&action==='changes')return ok(res,{marker:await jobMarker()});

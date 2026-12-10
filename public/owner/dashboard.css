@@ -127,3 +127,19 @@ button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulati
 @media(max-width:600px){.photo-library-tools{grid-template-columns:1fr;gap:10px}.photo-library-grid{grid-template-columns:1fr 1fr;gap:10px}.photo-library-card>img{height:145px}.photo-library-card-body{padding:9px}.photo-library-card label{font-size:10px}.photo-library-card .inline-actions button{font-size:10px;padding:6px}.photo-form-grid{grid-template-columns:1fr 1fr}.photo-form-grid .wide{grid-column:1/-1}.photo-choice-list{grid-template-columns:1fr 1fr}.owner-work-post{align-items:flex-start;flex-direction:column;gap:10px}.owner-work-post .inline-actions{gap:6px}.photo-upload-card{padding:19px}.photo-picker{min-height:46px;padding:10px 12px;font-size:12px}}
 .work-post-editor label.public-approval{display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #c8dbee;border-radius:9px;background:#f4f9ff;color:#264666;font-size:13px;line-height:1.5}
 .work-post-editor .public-approval input{flex:0 0 20px;width:20px;min-height:20px;margin:2px 0 0;padding:0;accent-color:#0a3266}
+
+
+/* R5: keep owner navigation and photo controls comfortable on phones. */
+@media(max-width:650px){
+ .topbar{gap:12px}
+ .wordmark{flex:0 0 auto;white-space:nowrap;gap:8px;font-size:12px}
+ .wordmark small{display:none}
+ .monogram{padding:6px 8px;font-size:18px}
+ .rightnav{flex:0 0 auto;gap:12px}
+ .rightnav a,.rightnav .linkbtn{white-space:nowrap;font-size:12px}
+}
+@media(max-width:600px){
+ .photo-library-grid{grid-template-columns:minmax(0,1fr)}
+ .photo-library-card .inline-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .photo-library-card .inline-actions [data-photo-save]{grid-column:1/-1}
+}

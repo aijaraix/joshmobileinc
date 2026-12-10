@@ -75,10 +75,13 @@ test('photo uploads allow large but bounded phone originals',async()=>{
 });
 
 test('owner photo and parts entry points are visible from the dashboard home and job details',()=>{
- const html=readFileSync(new URL('../public/owner/index.html',import.meta.url),'utf8'),dashboard=readFileSync(new URL('../public/owner/dashboard.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/owner/index.html',import.meta.url),'utf8'),dashboard=readFileSync(new URL('../public/owner/dashboard.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/owner/dashboard.css',import.meta.url),'utf8');
  assert(html.includes('id="overview-photos-action"')&&html.includes('data-go-section="photos">Open Photos'));
  assert(html.includes('id="overview-parts-action"')&&html.includes('data-go-section="parts">Open parts quotes'));
  assert(html.includes('id="create-parts-request"')&&html.includes('＋ Parts quote'));
+ assert(html.includes('class="workspace-grid parts-grid" id="parts-grid"'));
+ assert.match(css,/@media\(max-width:600px\)\{\s*\.photo-library-grid\{grid-template-columns:minmax\(0,1fr\)\}/);
+ assert.match(css,/\.rightnav a,\.rightnav \.linkbtn\{white-space:nowrap/);
  assert(dashboard.includes("photosNav.hidden=!owner")&&dashboard.includes("$('overview-photos-action').hidden=!owner"));
 });
 
