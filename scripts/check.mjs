@@ -23,7 +23,7 @@ assert(recentWork.includes('recent-work-empty')&&workCss.includes('@media(max-wi
 assert(readFileSync('api/work-image.mjs','utf8').includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
 const photoUpload=readFileSync('api/photo-upload.mjs','utf8'),ownerWorker=readFileSync('public/owner/service-worker.js','utf8');
 assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('ownerEmail()'));
-assert(ownerWorker.includes("const CACHE='jm-owner-shell-v6'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/photo-upload-client.js'));
+assert(ownerWorker.includes("const CACHE='jm-owner-shell-v7'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/photo-upload-client.js'));
 assert(readFileSync('public/robots.txt','utf8').includes('/api/work-sitemap'));
 const ownerHtml=readFileSync('public/owner/index.html','utf8');
 const ownerManifest=JSON.parse(readFileSync('public/owner/manifest.webmanifest','utf8'));
@@ -46,7 +46,8 @@ for(const icon of ownerManifest.icons.filter(item=>item.type==='image/png')){
 assert(readFileSync('public/owner/service-worker.js','utf8').includes("url.pathname.startsWith('/api/')"));
 assert(existsSync('public/owner/crm-model.mjs'));
 for(const id of ['crm-nav','overview-view','records-view','availability-view','settings-view','customer-history-list','whatsapp-customer','back-to-list'])assert(ownerHtml.includes('id="'+id+'"'),'Missing owner CRM module '+id);
-for(const label of ['Overview','New Requests','Appointments','Customers','Jobs','Messages & Follow-ups','Availability','Settings','Parts & Suppliers'])assert(ownerHtml.includes(label),'Missing owner CRM navigation '+label);
+for(const label of ['Overview','New Requests','Appointments','Customers','Jobs','Messages & Follow-ups','Availability','Settings','Parts & Suppliers','Photos','Parts quotes','Open Photos','＋ Parts quote'])assert(ownerHtml.includes(label),'Missing owner CRM navigation/action '+label);
+assert(ownerHtml.includes('id="overview-photos-action"')&&ownerHtml.includes('id="overview-parts-action"'));
 assert(ownerHtml.includes('type="module" src="/owner/dashboard.js"'));
 const css=readFileSync('public/styles.css','utf8');
 assert(css.includes('font-family:Arial,Helvetica,sans-serif'));

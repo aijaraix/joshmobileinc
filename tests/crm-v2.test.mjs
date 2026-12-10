@@ -27,11 +27,13 @@ test('brake research makes fitment limits visible and estimates use real cents o
 
 test('parts markup and optional sales tax use cents and freeze quote settings',()=>{
  const defaults=validatePartsSettings({},{markupPercent:null,salesTaxPercent:null,defaultLaborCents:null});
- assert.equal(defaults.markupPercent,30);assert.equal(defaults.salesTaxPercent,7);
+ assert.equal(defaults.markupPercent,30);assert.equal(defaults.salesTaxPercent,7);assert.equal(defaults.addSalesTax,false);
  const edited=validatePartsSettings({markupPercent:'42.5',salesTaxPercent:'8.25',defaultLabor:'10'});
  assert.equal(edited.markupPercent,42.5);assert.equal(edited.salesTaxPercent,8.25);
- const fields=supplierQuoteFields({supplierPrice:'100.00'});
+ const taxDefault=validatePartsSettings({addSalesTax:true});assert.equal(taxDefault.addSalesTax,true);
+ const fields=supplierQuoteFields({supplierPrice:'100.00',markupPercent:'42.5'});
  assert.equal(fields.supplier,'AutoZone Pro');assert.equal(fields.addSalesTax,false);
+ assert.equal(fields.markupPercent,42.5);assert.throws(()=>supplierQuoteFields({supplierPrice:'1',markupPercent:'501'}),/between 0% and 500%/);
  const frozen={...fields,markupPercent:30,salesTaxPercent:7,addSalesTax:true};
  const off=partsQuoteBreakdown({...frozen,addSalesTax:false},defaults,{quantity:1,laborCents:0});
  const on=partsQuoteBreakdown(frozen,defaults,{quantity:1,laborCents:0});
@@ -55,6 +57,7 @@ test('owner UI exposes V2/V2.5 controls and keeps manual supplier workflow expli
  const booking=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  for(const id of ['new-customer-btn','customer-dialog','vehicle-dialog','parts-view','parts-request-dialog','parts-charge','amount-paid','create-parts-request','service-catalog-list'])assert(html.includes('id="'+id+'"'),id);
  assert(html.includes('Manual research only. No supplier account'));
+ assert(html.includes('id="quote-markup-percent"')&&html.includes('id="parts-add-sales-tax-default"'));
  assert(js.includes("api('create-customer'"));assert(js.includes("api('create-parts-request'"));assert(js.includes("api('approve-parts-estimate'"));
  assert(js.includes('function customerSearchText'));assert(js.includes('customerSearchText(customer).includes(q)'));
  assert(css.includes('.vehicle-card'));assert(css.includes('@media(max-width:650px)'));
