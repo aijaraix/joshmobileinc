@@ -26,3 +26,12 @@
 - Production verification was limited to confirming the current production deployment and observing the logged-out owner sign-in page. No Josh credentials were available in this run, so authenticated production upload, owner dashboard screenshots, and a throwaway production quote could not be exercised.
 - The local 390 × 844 browser screenshot run could not launch Chromium (`/usr/bin/chromium` points to a missing binary); the Playwright browser download was blocked with HTTP 403. No screenshots are claimed from this run.
 - No deployment, production storage write, Square operation, customer message, or supplier interaction is part of this work.
+
+## Follow-up fixes for PR #35
+
+- Regenerated `public/photo-upload.js` from `public/photo-upload-client.js`; the built bundle is UTF-8 JavaScript, parses with `node --check`, and contains both the `uploadPhotos` export and HEIC conversion path. `npm run build` now bundles before running integrity checks so a damaged generated bundle can be repaired by the normal build.
+- Added generated-bundle and repository-root checks. The build rejects invalid UTF-8, NUL bytes, JavaScript syntax errors in `public/photo-upload.js` or `public/upload.js`, and unexpected root-level files. Tests cover malformed bundle samples and a synthetic junk filename.
+- Kept the production origin allowlist unchanged. The request guard accepts an HTTPS Josh Mobile Vercel host only when `VERCEL_ENV=preview` and that exact host matches `x-forwarded-host` or `host`. JSON content type remains required; tests cover production, preview, host mismatch, other Vercel projects, HTTP, arbitrary origins, and content type.
+- The preview's Vercel Authentication gate remains unchanged. It is separate from the application-level origin guard and still prevents an authenticated browser review when Vercel SSO has not authorized the preview.
+- Local automated results: `npm ci` completed; `npm test` passed with 132 tests; `npm run build` passed; `node --check public/photo-upload.js` passed; `git diff --check` passed. No junk files are present at the repository root.
+- **Visual review remains unverified.** The available Chromium launcher points to missing `/usr/lib/chromium/chromium`, and the preview owner route is behind Vercel Authentication. Responsive CSS was reviewed in source, but no 390 × 844 or 1440 × 900 owner-dashboard screenshots were captured. No visual acceptance is claimed.

@@ -1,5 +1,6 @@
-import {readFileSync,existsSync,statSync} from 'node:fs';
+import {readFileSync,existsSync,statSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {assertGeneratedJavaScript,assertKnownRootFiles} from './build-integrity.mjs';
 const html=readFileSync('public/index.html','utf8');
 for(const match of html.matchAll(/(?:src|href)="(\/(?:assets\/[^"#]+|styles\.css|app\.js))"/g))assert(existsSync('public'+match[1]),`Missing ${match[1]}`);
 for(const key of ['og:title','og:description','og:image','twitter:card','geo.region'])assert(html.includes(`="${key}"`),`Missing ${key}`);
@@ -11,6 +12,8 @@ assert(!html.includes('chatgpt.site'));
 assert(!readFileSync('vercel.json','utf8').includes('rewrites'));
 assert(!html.includes('localStorage'));
 JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+assertKnownRootFiles(readdirSync('.',{withFileTypes:true}));
+for(const path of ['public/photo-upload.js','public/upload.js']){assert(existsSync(path),`Missing generated bundle ${path}`);assertGeneratedJavaScript(path);}
 for(const path of ['public/work.html','public/work.js','public/work.css','public/recent-work.js','public/photo-upload-client.js','public/owner/photos.js','api/photo-upload.mjs','api/photo-image.mjs','api/work.mjs','api/work-image.mjs','api/work-sitemap.mjs','lib/photo-library.mjs','docs/work-orders/photo-library.md'])assert(existsSync(path),`Missing photo library file ${path}`);
 const workHtml=readFileSync('public/work.html','utf8'),photoOwnerHtml=readFileSync('public/owner/index.html','utf8');
 assert(workHtml.includes('/work.js')&&workHtml.includes('work-gallery')&&readFileSync('public/work.js','utf8').includes('/api/work'));
