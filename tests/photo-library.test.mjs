@@ -82,7 +82,7 @@ test('owner photo and parts entry points are visible from the dashboard home and
  assert(html.includes('class="workspace-grid parts-grid" id="parts-grid"'));
  assert.match(css,/@media\(max-width:600px\)\{\s*\.photo-library-grid\{grid-template-columns:minmax\(0,1fr\)\}/);
  assert.match(css,/\.rightnav a,\.rightnav \.linkbtn\{white-space:nowrap/);
- assert(dashboard.includes("photosNav.hidden=!owner")&&dashboard.includes("$('overview-photos-action').hidden=!owner"));
+ assert(dashboard.includes("photosNav.hidden=!workspace")&&dashboard.includes("$('overview-photos-action').hidden=!workspace"));
 });
 
 test('phone photo picker accepts HEIC and progress/errors are announced accessibly',()=>{
