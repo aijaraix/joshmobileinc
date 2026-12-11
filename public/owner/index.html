@@ -305,6 +305,7 @@
 <label>Appointment / actual service date & time <small>(Eastern)</small>
 <input id="job-confirmed-at" type="datetime-local">
 </label>
+<p class="wide appointment-overlap-warning" id="job-overlap-warning" role="status" aria-live="polite" hidden></p>
 <label>Duration (minutes)<input id="job-duration" type="number" min="30" max="480" step="15" value="60" required>
 </label>
 <label class="wide">VIN <small>(optional; verify fitment before parts quotes)</small><input id="job-vin-input" maxlength="17" minlength="17" autocapitalize="characters" autocomplete="off" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}">
@@ -587,13 +588,17 @@
 <button id="undo-delete" class="outline" type="button" hidden>Undo</button>
 <button id="dismiss-request-toast" class="toast-dismiss" type="button" aria-label="Dismiss notification">×</button>
 </aside>
+<aside id="appointment-overlap-toast" class="appointment-overlap-toast" role="status" aria-live="polite" hidden>
+<span id="appointment-overlap-toast-message"></span>
+<button id="dismiss-appointment-overlap-toast" class="toast-dismiss" type="button" aria-label="Dismiss appointment overlap warning">×</button>
+</aside>
 <dialog id="add-dialog">
 <form id="add-job-form">
 <div class="modal-head">
 <h2>New appointment / job</h2>
 <button type="button" class="icon-button" id="close-dialog" aria-label="Close">×</button>
 </div>
-<p class="subtle">Choose an existing customer or enter a new caller. You can record a past completed job using its actual service date. A VIN is optional; do not quote fitment-sensitive parts until it is verified.</p>
+<p class="subtle">Choose an existing customer or enter a new caller. Confirmed appointments may be recorded in the past, and an overlap warning will not block saving. A VIN is optional; do not quote fitment-sensitive parts until it is verified.</p>
 <div class="form-grid">
 <label class="wide">Existing customer <small>(optional)</small><select name="customerId" id="manual-customer-id"><option value="">Create or match by exact contact details</option></select></label>
 <label class="wide">Existing vehicle <small>(optional)</small><select name="vehicleId" id="manual-vehicle-id"><option value="">Create or match from the vehicle details below</option></select></label>
@@ -639,9 +644,10 @@
 <option value="completed">Past completed job (historical)</option>
 </select></label>
 <label>Appointment status<select name="status"><option value="requested">Requested</option><option value="confirmed">Confirmed</option><option value="scheduled">Scheduled</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No show</option></select></label>
-<label>Actual past appointment <small>(Eastern; for completed job)</small>
+<label>Appointment / actual service date & time <small>(Eastern)</small>
 <input name="appointmentAt" type="datetime-local" id="manual-appointment-at"></label>
 <label>Duration (minutes)<input name="durationMinutes" type="number" min="30" max="480" step="15" value="60"></label>
+<p class="wide appointment-overlap-warning" id="manual-overlap-warning" role="status" aria-live="polite" hidden></p>
 <label>Quoted parts ($)<input name="quotedParts" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
 <label>Quoted labor ($)<input name="quotedLabor" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
 <label>Actual parts cost ($)<input name="supplierPartsCost" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"></label>
@@ -655,7 +661,7 @@
 <option value="paid">Paid (staff recorded)</option>
 </select></label>
 </div>
-<button class="primary full" type="submit">Save customer request</button>
+<button class="primary full" type="submit">Save appointment / job</button>
 <p id="add-message" class="message" role="status">
 </p>
 </form>

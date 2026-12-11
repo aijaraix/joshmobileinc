@@ -22,7 +22,7 @@ Only `joshmobileinc@gmail.com` and `sholom@aicreates.ai` can sign in. Each uses 
 
 Jobs, account hashes, sessions, reference claims, notification state, and media are private Vercel Blob objects—not GitHub or static site files. Media is limited to six files, 15 MB each, 30 MB total. JPG/PNG/WebP and MP4/MOV/WebM are accepted; HEIC receives conversion guidance. Browser uploads have progress, a 90-second bound, partial-success handling, signature checks, and retry/recovery support. The CSP allows the precise Blob SDK upload endpoint `https://vercel.com/api/blob/`.
 
-Hours remain staff-configured in America/New_York. Until enabled, the public form requests Morning/Afternoon/Flexible preferences. When enabled, both client and server reject closed, blocked, stale, or unavailable request times. Pending requests do not lock a slot. Confirmed and scheduled appointments are overlap-checked, and later hour changes preserve conflicting existing appointments for staff review.
+Hours remain staff-configured in America/New_York. Until enabled, the public form requests Morning/Afternoon/Flexible preferences. Customer booking continues to reject past, closed, blocked, stale, or unavailable request times. Pending requests do not lock a slot. On the owner side, past appointments and overlaps can be saved; the dashboard names conflicting confirmed or scheduled jobs in a non-blocking warning. Future owner edits continue to respect configured working hours, and later hour changes preserve conflicting existing appointments for staff review.
 
 The public form collects only year, make, model, and a required 17-character
 VIN for vehicle identification. VINs have all whitespace removed, are
