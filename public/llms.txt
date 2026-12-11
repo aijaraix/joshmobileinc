@@ -13,3 +13,20 @@ Brake pads and rotors; suspension; spark plugs and ignition coils; engine air fi
 
 ## Booking
 Customers request service and a preferred date. Josh must confirm availability, scope, pricing, parts and location. No public walk-in address. No instant confirmation or advertised fixed prices.
+
+
+## Public pages
+- Services: https://joshmobileinc.com/services/brakes
+- Services: https://joshmobileinc.com/services/suspension
+- Services: https://joshmobileinc.com/services/spark-plugs-ignition
+- Services: https://joshmobileinc.com/services/engine-air-filters
+- Services: https://joshmobileinc.com/services/cabin-air-filters
+- Services: https://joshmobileinc.com/services/vehicle-inspections
+- Confirmed service areas: https://joshmobileinc.com/areas
+- Recent approved work: https://joshmobileinc.com/work
+- Privacy: https://joshmobileinc.com/privacy
+
+City pages are listed only after Josh confirms service coverage. Service requests are reviewed and the date, scope, location, parts, and price are confirmed directly; the form does not reserve an appointment.
+
+## Confirmed city pages
+- Coral Springs: https://joshmobileinc.com/areas/coral-springs
