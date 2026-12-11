@@ -1,7 +1,7 @@
 import {handleUpload} from '@vercel/blob/client';
 import {digest,same,assert,headers,fail,guard} from '../lib/auth.mjs';
 import {session,canUseOwnerWorkspace,beginDeveloperAudit,finishDeveloperAudit} from './admin.mjs';
-import {rate,clientIp} from '../lib/private-store.mjs';
+import {rate,clientIp,blobPathFor} from '../lib/private-store.mjs';
 import {getPhoto,photoBlobPath,cancelPendingPhotoUpload,completePhotoUpload,PHOTO_MAX_BYTES} from '../lib/photo-library.mjs';
 
 export function photoUploadCallbackUrl(req={}){
@@ -22,7 +22,7 @@ export async function preparePhotoUpload(req,pathname,clientPayload){
  const audit=await beginDeveloperAudit(auth,'photo-upload-token',payload.id);
  try{
   const row=await getPhoto(payload.id);assert(row&&row.value.uploadUntil>Date.now()&&same(row.value.uploadHash,digest(String(payload.token||''))),'Photo upload permission expired.',403);
-  assert(pathname===photoBlobPath(payload.id),'Invalid photo destination.');
+  assert(pathname===blobPathFor(photoBlobPath(payload.id)),'Invalid photo destination.');
   const size=Number(payload.size);assert(Number.isSafeInteger(size)&&size===Number(row.value.pendingSize||row.value.size)&&size>0&&size<=PHOTO_MAX_BYTES,'Photo size is not allowed.',413);
   const options={access:'private',callbackUrl:photoUploadCallbackUrl(req),allowedContentTypes:['image/jpeg'],maximumSizeInBytes:PHOTO_MAX_BYTES,addRandomSuffix:false,allowOverwrite:true,validUntil:Math.min(row.value.uploadUntil,Date.now()+10*60*1000),tokenPayload:JSON.stringify({id:payload.id,size,name:row.value.name})};
   return {options,audit};
@@ -31,7 +31,7 @@ export async function preparePhotoUpload(req,pathname,clientPayload){
 
 export async function completePhotoUploadCallback({blob,tokenPayload}){
  let payload;try{payload=JSON.parse(tokenPayload||'{}');}catch{throw Object.assign(new Error('Invalid completed photo.'),{status:400});}
- assert(blob?.pathname===photoBlobPath(payload.id),'Invalid completed photo.');
+ assert(blob?.pathname===blobPathFor(photoBlobPath(payload.id)),'Invalid completed photo.');
  return completePhotoUpload(payload);
 }
 

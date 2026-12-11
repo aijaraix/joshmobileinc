@@ -85,11 +85,11 @@ test('owner photo and parts entry points are visible from the dashboard home and
  assert(dashboard.includes("photosNav.hidden=!workspace")&&dashboard.includes("$('overview-photos-action').hidden=!workspace"));
 });
 
-test('phone photo picker accepts HEIC and progress/errors are announced accessibly',()=>{
- const html=readFileSync(new URL('../public/owner/index.html',import.meta.url),'utf8'),client=readFileSync(new URL('../public/photo-upload-client.js',import.meta.url),'utf8'),photos=readFileSync(new URL('../public/owner/photos.js',import.meta.url),'utf8');
+test('phone photo picker accepts HEIC and upload errors keep an accessible retry action',()=>{
+ const html=readFileSync(new URL('../public/owner/index.html',import.meta.url),'utf8'),client=readFileSync(new URL('../public/photo-upload-client.js',import.meta.url),'utf8'),photos=readFileSync(new URL('../public/owner/photos.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/owner/dashboard.css',import.meta.url),'utf8');
  assert.match(html,/id="photo-camera-input"[^>]*accept="image\/\*"[^>]*capture="environment"/);
  assert.match(html,/image\/heic.*image\/heif/);assert.match(html,/photo-upload-progress/);assert.match(html,/role="status" aria-live="polite"/);
- assert.match(client,/convertHeicInWorker/);assert.doesNotMatch(client,/heic2any/);assert.match(client,/50\*1024\*1024/);assert.match(client,/phase:'failed'/);assert.match(photos,/event\.percentage/);assert.match(photos,/event\.phase==='finalizing'\?'Confirming'/);assert.match(photos,/message\.classList\.toggle\('is-error',isError\)/);assert.match(readFileSync(new URL('../public/owner/dashboard.css',import.meta.url),'utf8'),/photo-upload-status\.is-error/);
+ assert.match(client,/convertHeicInWorker/);assert.doesNotMatch(client,/heic2any/);assert.match(client,/50\*1024\*1024/);assert.match(client,/Could not confirm \$\{name\} was saved in time/);assert.match(client,/await Promise\.all\(uploads\.slice\(i\)\.map\(cancelPhotoUpload\)\)/);assert.match(client,/phase:'failed'/);assert.match(photos,/bar\.hidden=event\.phase==='failed'/);assert.match(photos,/event\.percentage/);assert.match(photos,/event\.phase==='finalizing'\?'Confirming'/);assert.match(photos,/message\.classList\.toggle\('is-error',isError\)/);assert.match(photos,/photo-upload-retry/);assert.match(photos,/processFiles\(retryFiles,retryReplaceIds\)/);assert.match(html,/id="photo-upload-retry"[^>]*hidden>Retry selected upload/);assert.match(css,/photo-upload-retry\{margin:0 8px 8px 0;min-height:44px\}/);assert.match(css,/photo-upload-status\.is-error/);
 });
 
 test('upload callbacks stay on the preview host and production uses the canonical site host',()=>{

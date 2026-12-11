@@ -1,6 +1,6 @@
 # PR #35 owner workspace screenshots
 
-Full-page Chromium captures of the authenticated owner workspace at 390×844 and 1440×900. The dashboard used a local API mock with fictional records, an `example.invalid` account, and locally generated mechanical illustrations. No live preview, production API, or customer data was used.
+Full-page Chromium captures of the authenticated owner workspace at 390×844 and 1440×900. The dashboard used a local API mock with fictional records, an `example.invalid` account, and existing public workshop imagery. No live preview, production API, or customer data was used.
 
 - `overview-390x844.png`
 - `photos-390x844.png`
@@ -8,6 +8,8 @@ Full-page Chromium captures of the authenticated owner workspace at 390×844 and
 - `overview-1440x900.png`
 - `photos-1440x900.png`
 - `parts-quotes-1440x900.png`
+- `photos-upload-error-390x844.png` — full Photos library with a fictional completion timeout, visible error message, and retry action.
+- `photos-upload-error-1440x900.png` — the same fictional upload failure at desktop width.
 
 Developer sign-in, banner, owner access toggle, and audit log captures use a local API mock and fictional `example.invalid` accounts/events:
 
@@ -39,3 +41,11 @@ Developer photo uploads use the same owner/developer role helper as the admin AP
 The decoder is distributed as a separate browser bundle and uses `libheif-js` 1.23.7 under LGPL-3.0. The package and libheif license texts are available under `/licenses/` in the deployed site.
 
 The Photos screenshots were refreshed after the upload-completion change using a local API mock, fictional records, and branded workshop imagery. The in-progress `Confirming` status uses the same neutral styling as other informational states; upload failures remain red.
+
+## Round 4 preview upload fix
+
+Preview storage prefixes every private object with `preview/`. The Blob pathname returned to the browser now includes that same prefix; server storage helpers continue to receive relative paths, so production photo paths remain `work-photo-media/<id>.jpg`.
+
+Completion maps missing Blob SDK results to a 404, rejects mismatched size or JPEG magic, and removes failed pending records and their stored blob. The authenticated cancel action handles client timeouts and is audited for developer sessions. The UI retains the selected files and exposes a retry action after a failed upload.
+
+The previous HEIC sample came from a repository with no clear license and has been removed. No decoder fixture is included. The real HEIC conversion was verified on the live preview at the prior revision by the owner; this round's local tests cover the upload pathname, completion, cleanup, and display flow with fictional JPEG bytes. The two new error-state screenshots use an API mock, fictional records, and existing public workshop imagery; no live records were used. The local environment in this turn has no Vercel preview access, so the updated deployment could not be retested against Vercel Blob.

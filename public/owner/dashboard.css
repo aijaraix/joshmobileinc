@@ -176,3 +176,4 @@ button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulati
  .developer-access-toggle{padding:13px}
 }
 .photo-upload-card #photo-upload-status{color:#315e89}.photo-upload-card #photo-upload-status.is-error{color:#9c342c}
+.photo-upload-retry{margin:0 8px 8px 0;min-height:44px}

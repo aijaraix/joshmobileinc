@@ -47,6 +47,13 @@ async function confirmPhotoUpload(permission,name){
  }finally{clearTimeout(timeout);}
 }
 
+async function cancelPhotoUpload(permission){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5_000);
+ try{await api('photo-upload-cancel',{id:permission.id,token:permission.token},controller.signal);}
+ catch{}
+ finally{clearTimeout(timeout);}
+}
+
 export async function uploadPhotos(files,onProgress,{replaceIds=[]}={}){
  if(!files.length||files.length>20)throw new Error('Choose between 1 and 20 photos.');
  const prepared=[];
@@ -65,7 +72,7 @@ export async function uploadPhotos(files,onProgress,{replaceIds=[]}={}){
    onProgress?.({index:i,total:prepared.length,name:entry.name,phase:'finalizing',percentage:100});
    await confirmPhotoUpload(permission,entry.name);
    results.push(permission.id);onProgress?.({index:i,total:prepared.length,name:entry.name,phase:'complete',percentage:100});
-  }catch(error){onProgress?.({index:i,total:prepared.length,name:entry.name,phase:'failed',percentage:0,reason:progressMessage(error)});throw error;}
+  }catch(error){await Promise.all(uploads.slice(i).map(cancelPhotoUpload));onProgress?.({index:i,total:prepared.length,name:entry.name,phase:'failed',percentage:0,reason:progressMessage(error)});throw error;}
   finally{clearTimeout(timeout);}
  }
  return results;

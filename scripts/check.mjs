@@ -26,7 +26,7 @@ assert(recentWork.includes('recent-work-empty')&&workCss.includes('@media(max-wi
 assert(readFileSync('api/work-image.mjs','utf8').includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
 const photoUpload=readFileSync('api/photo-upload.mjs','utf8'),ownerWorker=readFileSync('public/owner/service-worker.js','utf8');
 assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('canUseOwnerWorkspace(auth)'));
-assert(ownerWorker.includes("const CACHE='jm-owner-shell-v10'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/owner/photo-heic-worker.js')&&ownerWorker.includes('/photo-upload-client.js'));
+assert(ownerWorker.includes("const CACHE='jm-owner-shell-v11'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/owner/photo-heic-worker.js')&&ownerWorker.includes('/photo-upload-client.js'));
 assert(readFileSync('public/robots.txt','utf8').includes('/api/work-sitemap'));
 const ownerHtml=readFileSync('public/owner/index.html','utf8');
 const ownerManifest=JSON.parse(readFileSync('public/owner/manifest.webmanifest','utf8'));

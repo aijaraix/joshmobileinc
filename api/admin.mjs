@@ -5,7 +5,7 @@ import {
  available,readJson,writeJson,remove,account,accountPath,rate,clientIp,jobById,jobPath,allJobs,
  customerById,customerPath,allCustomers,vehicleById,vehiclePath,allVehicles,partsRequestById,
  partsRequestPath,allPartsRequests,listAll,serviceCatalogPath,partsSettingsPath,customerQuotePath,getMedia,mediaPath,
- withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker,relativePath
+ withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker,relativePath,blobPathFor
 } from '../lib/private-store.mjs';
 import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedConflicts} from '../lib/availability.mjs';
 import {pricingFields} from '../lib/staff-pricing.mjs';
@@ -21,7 +21,7 @@ import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
 import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
-import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,completePhotoUpload,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
+import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,completePhotoUpload,cancelPendingPhotoUpload,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
@@ -304,13 +304,18 @@ export default async function handler(req,res){
  if(action==='mark-quote-sent')return ok(res,{job:await markQuoteSent(input,user.email)});
  if(action==='photo-upload-token'){
   assert(canUseOwnerWorkspace(user),'Owner access required.',403);assert(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=PHOTO_MAX_BATCH,'Choose between 1 and 20 photos.',400);
+  const files=input.files.map(file=>{const size=Number(file.size),originalSize=Number(file.originalSize),name=text(file.name||'Photo',180);assert(Number.isSafeInteger(size)&&size>0&&size<=PHOTO_MAX_BYTES,'Compressed photos must be 3 MB or smaller.',413);assert(Number.isFinite(originalSize)&&originalSize>0&&originalSize<=PHOTO_MAX_ORIGINAL_BYTES,'Original photos must be 50 MB or smaller.',413);return {file,size,name};});
   const uploads=[];
-  for(const file of input.files){const size=Number(file.size),name=text(file.name||'Photo',180);assert(Number.isSafeInteger(size)&&size>0&&size<=PHOTO_MAX_BYTES,'Compressed photos must be 3 MB or smaller.',413);assert(Number(file.originalSize)>0&&Number(file.originalSize)<=PHOTO_MAX_ORIGINAL_BYTES,'Original photos must be 50 MB or smaller.',413);let row,token=randomBytes(32).toString('hex');
-   if(file.id){const prior=await getPhoto(file.id);assert(prior,'Photo not found.',404);row=await updatePhoto(file.id,{name,status:prior.value.status,uploadHash:digest(token),uploadUntil:Date.now()+10*60*1000,pendingSize:size});}
-   else row=await createPendingPhoto({name,size,uploadHash:digest(token)});
-   uploads.push({id:row.id,token,path:photoBlobPath(row.id),size});
-  }return ok(res,{uploads},201);
+  try{
+   for(const {file,size,name} of files){let row,token=randomBytes(32).toString('hex');
+    if(file.id){const prior=await getPhoto(file.id);assert(prior,'Photo not found.',404);row=await updatePhoto(file.id,{name,status:prior.value.status,uploadHash:digest(token),uploadUntil:Date.now()+10*60*1000,pendingSize:size});}
+    else row=await createPendingPhoto({name,size,uploadHash:digest(token)});
+    uploads.push({id:row.id,token,path:blobPathFor(photoBlobPath(row.id)),size});
+   }
+   return ok(res,{uploads},201);
+  }catch(error){await Promise.all(uploads.map(item=>cancelPendingPhotoUpload(item.id,item.token).catch(()=>false)));throw error;}
  }
+ if(action==='photo-upload-cancel'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{cancelled:await cancelPendingPhotoUpload(input.id,input.token)});}
  if(action==='photo-upload-complete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{photo:await completePhotoUpload({id:input.id,size:input.size})});}
  if(action==='photo-edit'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);const photo=await updatePhoto(input.id,{name:text(input.name,180),caption:text(input.caption,500),alt:text(input.alt,240),tags:Array.isArray(input.tags)?input.tags:[],sortOrder:Number.isFinite(Number(input.sortOrder))?Number(input.sortOrder):Date.now()});return ok(res,{photo});}
  if(action==='photo-delete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);await removePhoto(input.id);return ok(res,{deleted:true});}
