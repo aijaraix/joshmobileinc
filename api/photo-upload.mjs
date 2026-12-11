@@ -1,8 +1,8 @@
 import {handleUpload} from '@vercel/blob/client';
 import {digest,same,assert,headers,fail,guard} from '../lib/auth.mjs';
-import {session,ownerEmail} from './admin.mjs';
-import {headMedia,getPrivateBlob,remove,rate,clientIp} from '../lib/private-store.mjs';
-import {getPhoto,photoBlobPath,savePhoto,updatePhoto,PHOTO_MAX_BYTES} from '../lib/photo-library.mjs';
+import {session,canUseOwnerWorkspace,beginDeveloperAudit,finishDeveloperAudit} from './admin.mjs';
+import {rate,clientIp} from '../lib/private-store.mjs';
+import {getPhoto,photoBlobPath,cancelPendingPhotoUpload,completePhotoUpload,PHOTO_MAX_BYTES} from '../lib/photo-library.mjs';
 
 export function photoUploadCallbackUrl(req={}){
  const requestHost=String(req.headers?.['x-forwarded-host']||req.headers?.host||'').split(',')[0].trim().toLowerCase().replace(/:\d+$/,'');
@@ -12,15 +12,43 @@ export function photoUploadCallbackUrl(req={}){
  return host?`https://${host}/api/photo-upload`:'https://joshmobileinc.com/api/photo-upload';
 }
 
-export default async function handler(req,res){try{
- headers(res);assert(req.method==='POST','Method not allowed.',405);if(req.body?.type!=='blob.upload-completed'){guard(req,res);await rate('photo-upload:'+clientIp(req),100,3600000);}
- const result=await handleUpload({request:req,body:req.body,onBeforeGenerateToken:async(pathname,clientPayload)=>{
-  let payload;try{payload=JSON.parse(clientPayload||'{}');}catch{throw new Error('Invalid photo upload.');}
-  const auth=await session(req);assert(auth?.email===ownerEmail(),'Owner sign-in required.',403);
+export async function preparePhotoUpload(req,pathname,clientPayload){
+ let payload;try{payload=JSON.parse(clientPayload||'{}');}catch{throw Object.assign(new Error('Invalid photo upload.'),{status:400});}
+ const auth=await session(req);
+ if(!canUseOwnerWorkspace(auth)){
+  if(payload?.id&&payload?.token)await cancelPendingPhotoUpload(payload.id,payload.token).catch(()=>false);
+  assert(false,'Owner sign-in required.',403);
+ }
+ const audit=await beginDeveloperAudit(auth,'photo-upload-token',payload.id);
+ try{
   const row=await getPhoto(payload.id);assert(row&&row.value.uploadUntil>Date.now()&&same(row.value.uploadHash,digest(String(payload.token||''))),'Photo upload permission expired.',403);
-  assert(pathname===photoBlobPath(payload.id),'Invalid photo destination.');assert(Number(payload.size)===Number(row.value.pendingSize||row.value.size)&&Number(payload.size)>0&&Number(payload.size)<=PHOTO_MAX_BYTES,'Photo size is not allowed.',413);
-  return {access:'private',callbackUrl:photoUploadCallbackUrl(req),allowedContentTypes:['image/jpeg'],maximumSizeInBytes:PHOTO_MAX_BYTES,addRandomSuffix:false,allowOverwrite:true,validUntil:Math.min(row.value.uploadUntil,Date.now()+10*60*1000),tokenPayload:JSON.stringify({id:payload.id,size:Number(payload.size),name:row.value.name})};
- },onUploadCompleted:async({blob,tokenPayload})=>{
-  const payload=JSON.parse(tokenPayload);assert(blob.pathname===photoBlobPath(payload.id),'Invalid completed photo.');const head=await headMedia(blob.pathname);assert(head.size===payload.size,'The uploaded photo size does not match.');const file=await getPrivateBlob(blob.pathname);assert(file,'Uploaded photo was not found.',404);const reader=file.stream.getReader();let bytes=Buffer.alloc(0);try{while(bytes.length<3){const part=await reader.read();if(part.done)break;bytes=Buffer.concat([bytes,Buffer.from(part.value)]);}}finally{await reader.cancel().catch(()=>{});}if(!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)){await remove(blob.pathname);assert(false,'The upload must be a valid JPEG photo.',400);}await savePhoto({id:payload.id,name:payload.name,size:payload.size});
- }});return res.status(200).json(result);
-}catch(error){return fail(res,error);}}
+  assert(pathname===photoBlobPath(payload.id),'Invalid photo destination.');
+  const size=Number(payload.size);assert(Number.isSafeInteger(size)&&size===Number(row.value.pendingSize||row.value.size)&&size>0&&size<=PHOTO_MAX_BYTES,'Photo size is not allowed.',413);
+  const options={access:'private',callbackUrl:photoUploadCallbackUrl(req),allowedContentTypes:['image/jpeg'],maximumSizeInBytes:PHOTO_MAX_BYTES,addRandomSuffix:false,allowOverwrite:true,validUntil:Math.min(row.value.uploadUntil,Date.now()+10*60*1000),tokenPayload:JSON.stringify({id:payload.id,size,name:row.value.name})};
+  return {options,audit};
+ }catch(error){await finishDeveloperAudit(audit,'failed');throw error;}
+}
+
+export async function completePhotoUploadCallback({blob,tokenPayload}){
+ let payload;try{payload=JSON.parse(tokenPayload||'{}');}catch{throw Object.assign(new Error('Invalid completed photo.'),{status:400});}
+ assert(blob?.pathname===photoBlobPath(payload.id),'Invalid completed photo.');
+ return completePhotoUpload(payload);
+}
+
+async function cancelUploadFromPayload(clientPayload){
+ try{const payload=JSON.parse(clientPayload||'{}');if(payload.id&&payload.token)await cancelPendingPhotoUpload(payload.id,payload.token);}catch{}
+}
+
+export default async function handler(req,res){
+ let audit=null,clientPayload='';
+ try{
+  headers(res);assert(req.method==='POST','Method not allowed.',405);
+  if(req.body?.type!=='blob.upload-completed'){
+   clientPayload=String(req.body?.payload?.clientPayload||'');guard(req,res);await rate('photo-upload:'+clientIp(req),100,3600000);
+  }
+  const result=await handleUpload({request:req,body:req.body,onBeforeGenerateToken:async(pathname,payload)=>{
+   const prepared=await preparePhotoUpload(req,pathname,payload);audit=prepared.audit;return prepared.options;
+  },onUploadCompleted:completePhotoUploadCallback});
+  await finishDeveloperAudit(audit,'completed');return res.status(200).json(result);
+ }catch(error){if(clientPayload)await cancelUploadFromPayload(clientPayload);await finishDeveloperAudit(audit,'failed');return fail(res,error);}
+}

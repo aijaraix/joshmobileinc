@@ -13,7 +13,7 @@ assert(!readFileSync('vercel.json','utf8').includes('rewrites'));
 assert(!html.includes('localStorage'));
 JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
 assertKnownRootFiles(readdirSync('.',{withFileTypes:true}));
-for(const path of ['public/photo-upload.js','public/upload.js']){assert(existsSync(path),`Missing generated bundle ${path}`);assertGeneratedJavaScript(path);}
+for(const path of ['public/photo-upload.js','public/owner/photo-heic-decoder.js','public/upload.js','public/owner/photo-heic-worker.js']){assert(existsSync(path),`Missing generated bundle ${path}`);assertGeneratedJavaScript(path);}
 for(const path of ['public/work.html','public/work.js','public/work.css','public/recent-work.js','public/photo-upload-client.js','public/owner/photos.js','api/photo-upload.mjs','api/photo-image.mjs','api/work.mjs','api/work-image.mjs','api/work-sitemap.mjs','lib/photo-library.mjs','docs/work-orders/photo-library.md'])assert(existsSync(path),`Missing photo library file ${path}`);
 const workHtml=readFileSync('public/work.html','utf8'),photoOwnerHtml=readFileSync('public/owner/index.html','utf8');
 assert(workHtml.includes('/work.js')&&workHtml.includes('work-gallery')&&readFileSync('public/work.js','utf8').includes('/api/work'));
@@ -25,8 +25,8 @@ assert(workJs.includes('href="/#book"')&&html.includes('id="book"')&&html.includ
 assert(recentWork.includes('recent-work-empty')&&workCss.includes('@media(max-width:600px)')&&workCss.includes('@media(max-width:760px)'));
 assert(readFileSync('api/work-image.mjs','utf8').includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
 const photoUpload=readFileSync('api/photo-upload.mjs','utf8'),ownerWorker=readFileSync('public/owner/service-worker.js','utf8');
-assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('ownerEmail()'));
-assert(ownerWorker.includes("const CACHE='jm-owner-shell-v9'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/photo-upload-client.js'));
+assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('canUseOwnerWorkspace(auth)'));
+assert(ownerWorker.includes("const CACHE='jm-owner-shell-v10'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/owner/photo-heic-worker.js')&&ownerWorker.includes('/photo-upload-client.js'));
 assert(readFileSync('public/robots.txt','utf8').includes('/api/work-sitemap'));
 const ownerHtml=readFileSync('public/owner/index.html','utf8');
 const ownerManifest=JSON.parse(readFileSync('public/owner/manifest.webmanifest','utf8'));

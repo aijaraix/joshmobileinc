@@ -89,7 +89,7 @@ test('phone photo picker accepts HEIC and progress/errors are announced accessib
  const html=readFileSync(new URL('../public/owner/index.html',import.meta.url),'utf8'),client=readFileSync(new URL('../public/photo-upload-client.js',import.meta.url),'utf8'),photos=readFileSync(new URL('../public/owner/photos.js',import.meta.url),'utf8');
  assert.match(html,/id="photo-camera-input"[^>]*accept="image\/\*"[^>]*capture="environment"/);
  assert.match(html,/image\/heic.*image\/heif/);assert.match(html,/photo-upload-progress/);assert.match(html,/role="status" aria-live="polite"/);
- assert.match(client,/heic2any/);assert.match(client,/50\*1024\*1024/);assert.match(client,/phase:'failed'/);assert.match(photos,/event\.percentage/);
+ assert.match(client,/convertHeicInWorker/);assert.doesNotMatch(client,/heic2any/);assert.match(client,/50\*1024\*1024/);assert.match(client,/phase:'failed'/);assert.match(photos,/event\.percentage/);assert.match(photos,/event\.phase==='finalizing'\?'Confirming'/);assert.match(photos,/message\.classList\.toggle\('is-error',isError\)/);assert.match(readFileSync(new URL('../public/owner/dashboard.css',import.meta.url),'utf8'),/photo-upload-status\.is-error/);
 });
 
 test('upload callbacks stay on the preview host and production uses the canonical site host',()=>{
@@ -102,8 +102,8 @@ test('upload callbacks stay on the preview host and production uses the canonica
 });
 
 test('photo APIs use the configured owner identity and keep image routes out of search indexes',()=>{
- const upload=readFileSync(new URL('../api/photo-upload.mjs',import.meta.url),'utf8'),workImage=readFileSync(new URL('../api/work-image.mjs',import.meta.url),'utf8'),html=readFileSync(new URL('../public/work.html',import.meta.url),'utf8'),gallery=readFileSync(new URL('../public/work.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/work.css',import.meta.url),'utf8');
- assert(upload.includes('auth?.email===ownerEmail()'));assert(!upload.includes("auth?.email==='joshmobileinc@gmail.com'"));assert(workImage.includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
+ const upload=readFileSync(new URL('../api/photo-upload.mjs',import.meta.url),'utf8'),photoImage=readFileSync(new URL('../api/photo-image.mjs',import.meta.url),'utf8'),workImage=readFileSync(new URL('../api/work-image.mjs',import.meta.url),'utf8'),html=readFileSync(new URL('../public/work.html',import.meta.url),'utf8'),gallery=readFileSync(new URL('../public/work.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/work.css',import.meta.url),'utf8');
+ assert(upload.includes('canUseOwnerWorkspace(auth)'));assert(upload.includes('cancelPendingPhotoUpload'));assert(photoImage.includes('canUseOwnerWorkspace(user)'));assert(workImage.includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
  assert(html.includes('work-empty-state')===false);assert(gallery.includes('More work stories are on the way.')&&gallery.includes('href="/#book"'));
  assert(css.includes('@media(max-width:600px)')&&css.includes('@media(max-width:760px)'));
 });

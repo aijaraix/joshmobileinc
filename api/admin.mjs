@@ -21,14 +21,14 @@ import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
 import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
-import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
+import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,completePhotoUpload,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
 export const ownerEmail=()=>ADMINS[0];
 const DEVELOPER_ACCESS_PATH='settings/developer-access.json';
 const DEVELOPER_AUDIT_PREFIX='developer-audit/';
-const canUseOwnerWorkspace=user=>typeof user==='string'?user===ownerEmail()||user===developerCredentials()?.email:user?.role==='owner'||user?.role==='developer';
+export const canUseOwnerWorkspace=user=>typeof user==='string'?user===ownerEmail()||user===developerCredentials()?.email:user?.role==='owner'||user?.role==='developer';
 const ownerToggleDefault=()=>process.env.VERCEL_ENV==='preview';
 async function ownerDeveloperAccessEnabled(){const row=await readJson(DEVELOPER_ACCESS_PATH);return typeof row?.value?.enabled==='boolean'?row.value.enabled:ownerToggleDefault();}
 async function developerAccessEnabled(){return Boolean(developerCredentials())&&developerAccessEnvEnabled()&&await ownerDeveloperAccessEnabled();}
@@ -38,6 +38,11 @@ async function createAuditEntry({who,role,action,target='',status='started'}){
  return {path,entry,etag:stored.etag};
 }
 async function finishAuditEntry(audit,status){if(!audit)return;try{await writeJson(audit.path,{...audit.entry,status,completedAt:now()},audit.etag);}catch(error){console.error('Developer audit completion failed',error.name||'Error');}}
+export async function beginDeveloperAudit(user,action,target=''){
+ if(user?.role!=='developer')return null;
+ return createAuditEntry({who:user.email,role:'developer',action:text(action,80).replace(/[^a-zA-Z0-9_-]/g,''),target:text(target,80).replace(/[^a-zA-Z0-9_-]/g,''),status:'started'});
+}
+export async function finishDeveloperAudit(audit,status){return finishAuditEntry(audit,status);}
 async function developerAuditEntries(){
  const files=await listAll(DEVELOPER_AUDIT_PREFIX,2000),rows=[];
  for(let i=0;i<files.length;i+=12){rows.push(...await Promise.all(files.slice(i,i+12).map(async file=>(await readJson(relativePath(file.pathname)))?.value||null)));}
@@ -306,6 +311,7 @@ export default async function handler(req,res){
    uploads.push({id:row.id,token,path:photoBlobPath(row.id),size});
   }return ok(res,{uploads},201);
  }
+ if(action==='photo-upload-complete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{photo:await completePhotoUpload({id:input.id,size:input.size})});}
  if(action==='photo-edit'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);const photo=await updatePhoto(input.id,{name:text(input.name,180),caption:text(input.caption,500),alt:text(input.alt,240),tags:Array.isArray(input.tags)?input.tags:[],sortOrder:Number.isFinite(Number(input.sortOrder))?Number(input.sortOrder):Date.now()});return ok(res,{photo});}
  if(action==='photo-delete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);await removePhoto(input.id);return ok(res,{deleted:true});}
  if(action==='work-post-save'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{workPost:await saveWorkPost(input,user.email)});}

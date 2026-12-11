@@ -6,9 +6,11 @@ import {join} from 'node:path';
 import {assertGeneratedJavaScript,assertKnownRootFiles} from '../scripts/build-integrity.mjs';
 
 test('generated upload bundles are UTF-8 JavaScript with valid syntax and expected HEIC export',()=>{
- for(const path of ['public/photo-upload.js','public/upload.js'])assertGeneratedJavaScript(path);
+ for(const path of ['public/photo-upload.js','public/owner/photo-heic-decoder.js','public/upload.js'])assertGeneratedJavaScript(path);
  const source=readFileSync('public/photo-upload.js','utf8');
- assert.match(source,/uploadPhotos/);assert.match(source,/heic2any/);
+ const decoder=readFileSync('public/owner/photo-heic-decoder.js','utf8');
+ assert.match(source,/uploadPhotos/);assert.match(source,/photo-heic-worker\.js/);assert.match(source,/Could not convert/);assert.doesNotMatch(source,/heic2any/);
+ assert.match(decoder,/HeifDecoder/);assert.doesNotMatch(decoder,/\beval\s*\(/);assert.doesNotMatch(decoder,/new\s+Function\s*\(/);
 });
 
 test('root integrity rejects unrecognized files and bundle integrity rejects binary or invalid JavaScript',()=>{
