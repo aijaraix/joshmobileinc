@@ -27,6 +27,8 @@ Use **Internal note** for private team notes. SMS and WhatsApp actions open a pr
 
 Use **Add customer** for a caller who never completed the public form. In the customer profile, save preferences, communication instructions, private notes, and as many vehicles as needed. A vehicle may be entered without a VIN; never treat year/make/model as proof that a replacement part fits.
 
+When confirming or editing a job, Josh may record a past appointment time. If the time overlaps another confirmed or scheduled job, the form shows the conflicting time and customer; saving remains available. Past appointments stay in **All jobs** instead of the upcoming **Appointments** list. The public booking form still rejects past and unavailable customer-request times.
+
 Use **Add appointment / job** to link an existing customer and vehicle, create a new one by exact contact information, or record a historical repair. For a completed repair from the past, choose **Past completed job**, enter the actual historical service date/time, then save. The record keeps its own date, vehicle and prices even if the customer profile is later corrected.
 
 In **Estimates and pricing**, enter staff-recorded amounts only. The dashboard stores quoted parts/labor, job charges, fees, discounts, tax, final total, amount paid, payment state, and outstanding balance as cents. It does not charge a card, issue an invoice, calculate a filing obligation, or send a receipt.

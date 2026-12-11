@@ -1,4 +1,4 @@
-import {contactKey,groupContacts,isUpcomingAppointment} from './crm-model.mjs';
+import {contactKey,groupContacts,isUpcomingAppointment,overlappingAppointments,appointmentOverlapWarning} from './crm-model.mjs';
 import {isOwnerEmail,trashUiVisibility} from './owner-access.mjs';
 import {catalogItemByName,catalogMargin,catalogPricingPrefill} from './catalog-pricing.mjs';
 'use strict';
@@ -11,7 +11,13 @@ const referralLabel=j=>{if(!j.referralSource)return 'Not provided';const label=r
 const date=s=>s?new Date(s).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':'Not confirmed';
 function easternInput(s){if(!s)return '';const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(s));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;}
 function easternISO(s){if(!s)return '';const candidates=[new Date(s+'-04:00'),new Date(s+'-05:00')].filter(x=>Number.isFinite(+x)&&easternInput(x.toISOString())===s);if(candidates.length!==1)throw new Error('That Eastern time is ambiguous or does not exist because of daylight saving. Choose another time.');return candidates[0].toISOString();}
-let jobs=[],customers=[],vehicles=[],partsRequests=[],serviceCatalog=[],partsSettings={},selected=null,selectedParts=null,customerQuoteLink='',editingCustomer=null,editingVehicle=null,filter='overview',section='overview',activation=null,markerRevision=0,seenRequested=new Set(),unreadNew=0,soundAllowed=false,ownerEmail='',currentRole='manager',ownerPushState=null,installPrompt=null,deleteTarget=null,undoDelete=null,undoTimer=0;
+function setAppointmentWarning(nodeId,candidate){const node=$(nodeId),overlaps=overlappingAppointments(candidate,jobs);node.hidden=!overlaps.length;node.textContent=appointmentOverlapWarning(overlaps);return overlaps;}
+function refreshEditOverlapWarning(){if(!selected)return setAppointmentWarning('job-overlap-warning',{});let appointmentAt='';try{if($('job-confirmed-at').value)appointmentAt=easternISO($('job-confirmed-at').value);}catch{return setAppointmentWarning('job-overlap-warning',{});}return setAppointmentWarning('job-overlap-warning',{id:selected.id,status:$('job-status-input').value,appointmentAt,durationMinutes:Number($('job-duration').value)});}
+function refreshManualOverlapWarning(){const form=$('add-job-form');let appointmentAt='';try{if(form.elements.appointmentAt.value)appointmentAt=easternISO(form.elements.appointmentAt.value);}catch{return setAppointmentWarning('manual-overlap-warning',{});}return setAppointmentWarning('manual-overlap-warning',{status:form.elements.recordKind.value==='completed'?'completed':form.elements.status.value,appointmentAt,durationMinutes:Number(form.elements.durationMinutes.value)});}
+function hideAppointmentOverlapToast(){clearTimeout(appointmentToastTimer);$('appointment-overlap-toast').hidden=true;}
+function showAppointmentOverlapToast(value){clearTimeout(appointmentToastTimer);msg('appointment-overlap-toast-message',value);$('appointment-overlap-toast').hidden=false;appointmentToastTimer=window.setTimeout(hideAppointmentOverlapToast,12000);}
+function setAppointmentSaveFeedback(value,overlap=false){msg('save-message',value);$('save-message').classList.toggle('appointment-save-warning',overlap);if(overlap)showAppointmentOverlapToast(value);else hideAppointmentOverlapToast();}
+let jobs=[],customers=[],vehicles=[],partsRequests=[],serviceCatalog=[],partsSettings={},selected=null,selectedParts=null,customerQuoteLink='',editingCustomer=null,editingVehicle=null,filter='overview',section='overview',activation=null,markerRevision=0,seenRequested=new Set(),unreadNew=0,soundAllowed=false,ownerEmail='',currentRole='manager',ownerPushState=null,installPrompt=null,deleteTarget=null,undoDelete=null,undoTimer=0,appointmentToastTimer=0;
 const params=new URLSearchParams(location.hash.slice(1)),requestedReference=params.get('request')||'',initialRecordId=params.get('record')||'';
 let pendingDeepLink=requestedReference,pendingRecordId=initialRecordId;
 const initialSection=params.get('view')||((requestedReference||initialRecordId)?'leads':'overview');if(params.has('activate')){activation={token:params.get('activate'),email:params.get('email')||''};history.replaceState(null,'',location.pathname);$('login-email').value=activation.email;$('login-email').readOnly=true;$('login-password').autocomplete='new-password';$('confirm-label').hidden=false;$('confirm-password').required=true;msg('login-title','Set up your account.');msg('login-submit','Create password & sign in');msg('login-subtitle','Choose a private password of at least 12 characters. Your activation link can be used once.');}
@@ -20,7 +26,7 @@ const isOwner=()=>isOwnerEmail(ownerEmail);
 const isDeveloper=()=>currentRole==='developer';
 const canUseOwnerWorkspace=()=>isOwner()||isDeveloper();
 function updateOwnerOnlyUi(){const owner=isOwner(),workspace=canUseOwnerWorkspace();$('developer-banner').hidden=!isDeveloper();$('telegram-test').hidden=!workspace;$('phone-alert-settings').hidden=!workspace;$('show-deleted').hidden=!workspace;$('value-nav').hidden=!workspace;$('overview-photos-action').hidden=!workspace;$('developer-access-settings').hidden=!owner;$('developer-audit-settings').hidden=!owner;$('account-security-settings').hidden=isDeveloper();const archivedOption=$('customer-status').querySelector('option[value="archived"]');if(archivedOption)archivedOption.disabled=isDeveloper();const trashNav=document.querySelector('#crm-nav [data-section="trash"]');if(trashNav)trashNav.hidden=!workspace;const photosNav=document.querySelector('#crm-nav [data-section="photos"]');if(photosNav)photosNav.hidden=!workspace;if(!workspace)hideRequestToast();}
-function showLogin(){currentRole='manager';activation=null;closeCrmNav();hideRequestToast();$('developer-banner').hidden=true;$('login-email').readOnly=false;$('confirm-label').hidden=true;$('confirm-password').required=false;$('login-password').autocomplete='current-password';msg('login-title','Welcome back.');msg('login-submit','Sign in');$('login-screen').hidden=false;$('dashboard-screen').hidden=true;$('signout').hidden=true;jobs=[];selected=null;$('jobs-list').replaceChildren();$('detail-media').replaceChildren();}
+function showLogin(){currentRole='manager';activation=null;closeCrmNav();hideRequestToast();hideAppointmentOverlapToast();$('developer-banner').hidden=true;$('login-email').readOnly=false;$('confirm-label').hidden=true;$('confirm-password').required=false;$('login-password').autocomplete='current-password';msg('login-title','Welcome back.');msg('login-submit','Sign in');$('login-screen').hidden=false;$('dashboard-screen').hidden=true;$('signout').hidden=true;jobs=[];selected=null;$('jobs-list').replaceChildren();$('detail-media').replaceChildren();}
 function showDashboard(email,role){ownerEmail=email;currentRole=role||(isOwnerEmail(email)?'owner':'manager');updateOwnerOnlyUi();activation=null;$('login-screen').hidden=true;$('dashboard-screen').hidden=false;$('signout').hidden=false;msg('admin-email',email);msg('today-date',new Date().toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric'})+' · Eastern time');setSection(sectionConfig[initialSection]?initialSection:'overview','replace');if(canUseOwnerWorkspace())refreshPushStatus();load();loadCrm();}
 const currencyInput=value=>Number.isSafeInteger(value)?(value/100).toFixed(2):'';
 const currencyDisplay=value=>Number.isSafeInteger(value)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100):'Not quoted';
@@ -301,7 +307,7 @@ function choose(id,writeHistory=false){
  const alert=j.notification?.state||'not_configured',alertText=alert==='accepted'?'Owner email alert was accepted by the provider; inbox delivery is not verified.':alert==='not_configured'?'Automatic owner email alerts are NOT ACTIVE — owner setup is required.':alert==='manual'?'Phone-only request; no automatic owner alert was attempted.':alert==='uncertain'?'Owner alert outcome is uncertain. Review the owner inbox before any manual follow-up to avoid duplicates.':'Owner alert status: '+alert+'.';
  msg('detail-alert-status',alertText);refreshPushRequestStatus(j.id);msg('detail-telegram-status','Telegram alert: '+(j.telegram?.state||'not available')+(j.telegram?.attempts?' · '+j.telegram.attempts+' attempt(s)':'')+'.');
  $('retry-alert').hidden=alert!=='failed';$('timeline').innerHTML=[...(j.timeline||[])].reverse().map(t=>'<article class="timeline-entry"><small>'+esc(date(t.at))+' · '+esc(t.kind)+' · '+esc(t.by)+'</small><p>'+esc(t.text)+'</p></article>').join('');
- renderCustomerProfile(j);renderJobPartsRequests(j);msg('save-message','');msg('communication-message','');render();
+ renderCustomerProfile(j);renderJobPartsRequests(j);setAppointmentSaveFeedback('');refreshEditOverlapWarning();msg('communication-message','');render();
  if(writeHistory)syncNav('push',id,true);
  return true;
 }
@@ -347,6 +353,7 @@ $('delete-request-form').onsubmit=async event=>{
 $('restore-lead').onclick=async()=>{if(!canUseOwnerWorkspace())return;try{await restoreWebsiteRequest(selected);setSection('leads','replace');}catch(error){msg('lead-action-message',error.message);}};
 $('undo-delete').onclick=async()=>{if(!canUseOwnerWorkspace())return;const item=undoDelete;if(!item)return;$('undo-delete').disabled=true;try{await restoreWebsiteRequest(item,{fromUndo:true});setSection('leads','replace');}catch(error){showRequestToast(error.message,item);}finally{$('undo-delete').disabled=false;}};
 $('dismiss-request-toast').onclick=hideRequestToast;
+$('dismiss-appointment-overlap-toast').onclick=hideAppointmentOverlapToast;
 $('purge-lead').onclick=()=>{
  if(!canUseOwnerWorkspace()||!selected?.deletedAt)return;
  msg('purge-message','');$('purge-confirm-reference').value='';
@@ -405,8 +412,8 @@ $('job-form').onsubmit=async event=>{
    paymentStatus:$('payment-status').value};
   const result=await api('update','POST',body);
   jobs=jobs.map(j=>j.id===result.job.id?result.job:j);
-  await loadCrm();choose(result.job.id);msg('save-message','Customer, appointment, and pricing changes saved.');
- }catch(error){msg('save-message',error.message);}
+  await loadCrm();choose(result.job.id);setAppointmentSaveFeedback(result.overlapWarning||'Customer, appointment, and pricing changes saved.',Boolean(result.overlapWarning));
+ }catch(error){setAppointmentSaveFeedback(error.message);}
  finally{$('save-job').disabled=false;}
 };
 for(const id of ['quoted-parts','quoted-labor','parts-charge','labor-charge','additional-fees','discount','tax','final-charged','amount-paid'])$(id).addEventListener('input',updateQuoteTotal);
@@ -487,10 +494,13 @@ $('add-service-catalog-item').onclick=()=>{serviceCatalog.push({id:'service-'+Da
 $('add-common-catalog-item').onclick=()=>{serviceCatalog.push({id:'part-'+Date.now(),kind:'part',name:'New common part',active:true,costCents:null,defaultPartsCents:null,defaultLaborCents:null});renderServiceCatalog();};
 $('service-catalog-form').onsubmit=async event=>{event.preventDefault();const items=[...$('service-catalog-list').querySelectorAll('[data-catalog-id]')].map(row=>({id:row.dataset.catalogId,kind:row.querySelector('[data-field="kind"]').value,name:row.querySelector('[data-field="name"]').value,cost:row.querySelector('[data-field="cost"]').value,defaultParts:row.querySelector('[data-field="defaultParts"]').value,defaultLabor:row.querySelector('[data-field="defaultLabor"]').value,active:row.querySelector('[data-field="active"]').checked}));try{const result=await api('catalog-save','POST',{items});serviceCatalog=result.serviceCatalog;renderCatalogOptions();renderCatalogItemOptions();renderServiceCatalog();msg('service-catalog-message','Pricing catalog saved. Existing jobs and supplier quotes kept their original prices.');}catch(error){msg('service-catalog-message',error.message);}};
 $('communication-form').onsubmit=async e=>{e.preventDefault();if(!selected)return;try{const r=await api('message','POST',{id:selected.id,version:selected.version,channel:$('communication-type').value,text:$('communication-text').value});jobs=jobs.map(j=>j.id===r.job.id?r.job:j);choose(r.job.id);$('communication-text').value='';msg('communication-message','Conversation note saved.');}catch(err){msg('communication-message',err.message);}};
-$('new-job-btn').onclick=()=>{if(dirty()){msg('save-message','Save the current dossier edits before adding another job.');return;}renderManualCustomerOptions();$('add-message').textContent='';$('add-dialog').showModal();};
+$('new-job-btn').onclick=()=>{if(dirty()){msg('save-message','Save the current dossier edits before adding another job.');return;}renderManualCustomerOptions();$('add-message').textContent='';refreshManualOverlapWarning();$('add-dialog').showModal();};
 $('new-customer-btn').onclick=()=>openCustomerDialog();
 $('close-dialog').onclick=()=>$('add-dialog').close();
 $('add-job-form').elements.service.addEventListener('change',()=>{const form=$('add-job-form');prefillJobPricingFromCatalog(form.elements.service.value,{quotedParts:form.elements.quotedParts,quotedLabor:form.elements.quotedLabor,supplierPartsCost:form.elements.supplierPartsCost});});
+for(const id of ['job-status-input','job-confirmed-at','job-duration']){for(const type of ['input','change'])$(id).addEventListener(type,refreshEditOverlapWarning);}
+for(const id of ['manual-appointment-at']){for(const type of ['input','change'])$(id).addEventListener(type,refreshManualOverlapWarning);}
+for(const control of [$('add-job-form').elements.status,$('add-job-form').elements.recordKind,$('add-job-form').elements.durationMinutes])control.addEventListener('change',refreshManualOverlapWarning);
 $('add-job-form').onsubmit=async event=>{
  event.preventDefault();
  const button=event.submitter;if(button)button.disabled=true;
@@ -499,7 +509,7 @@ $('add-job-form').onsubmit=async event=>{
   if(data.appointmentAt)data.appointmentAt=easternISO(data.appointmentAt);
   const r=await api('create','POST',data);
   event.target.reset();$('add-dialog').close();
-  setSection('jobs');await load();await loadCrm();choose(r.id,true);
+  setSection('jobs');await load();await loadCrm();choose(r.id,true);setAppointmentSaveFeedback(r.overlapWarning||'Appointment / job saved.',Boolean(r.overlapWarning));
  }catch(error){msg('add-message',error.message);}
  finally{if(button)button.disabled=false;}
 };

@@ -11,8 +11,9 @@ import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedCo
 import {pricingFields} from '../lib/staff-pricing.mjs';
 import {
  APPOINTMENT_STATUSES,customerFields,vehicleFields,jobContactSnapshot,jobVehicleSnapshot,
- customerCandidateFromJob,matchingCustomers,matchingVehicles,normalizeJobStatus,isScheduledStatus
+ customerCandidateFromJob,matchingCustomers,matchingVehicles,normalizeJobStatus
 } from '../lib/crm.mjs';
+import {overlappingAppointments,appointmentOverlapWarning} from '../public/owner/crm-model.mjs';
 import {
  DEFAULT_PARTS_SETTINGS,partsReadiness,partsRequestFields,supplierQuoteFields,
  validatePartsSettings,proposedEstimate,categoryForService
@@ -85,7 +86,7 @@ const activity=(who,kind,message)=>({id:randomUUID(),at:now(),by:who,kind,text:m
 const field=(source,key,max,prior='')=>Object.hasOwn(source,key)?text(source[key],max):prior;
 const copyVehicle=vehicle=>vehicle?{year:vehicle.year||'',make:vehicle.make||'',model:vehicle.model||'',trim:vehicle.trim||'',engine:vehicle.engine||'',vin:vehicle.vin||'',mileage:vehicle.mileage??null,licensePlate:vehicle.licensePlate||'',vehicleNotes:vehicle.notes||''}:{};
 const dateValue=value=>{const parsed=Date.parse(String(value||''));assert(Number.isFinite(parsed),'Use a valid appointment date and time.',400);return new Date(parsed).toISOString();};
-const requiresFutureSlot=status=>activeStatuses.has(status);
+const requiresAppointmentTime=status=>activeStatuses.has(status);
 
 function normalizeCatalogItem(input={},prior={}){
  const id=text(input.id===undefined?prior.id||'':input.id,80).toLowerCase().replace(/[^a-z0-9_-]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
@@ -149,7 +150,7 @@ function manualJob(input,user,customer,vehicle){
  const stamp=now(),status=input.recordKind==='completed'?'completed':normalizeJobStatus(input.status||'requested'),rawAt=String(input.appointmentAt||'').trim();
  const contact=jobContactSnapshot({...customer,...input},customer),snapshot=jobVehicleSnapshot({...copyVehicle(vehicle),...input},vehicle||{}),duration=Number(input.durationMinutes||60);assert(Number.isInteger(duration)&&duration>=30&&duration<=480,'Duration must be 30–480 minutes.',400);
  let appointmentAt=rawAt?dateValue(rawAt):'';
- if(requiresFutureSlot(status)){assert(appointmentAt&&Date.parse(appointmentAt)>Date.now(),'Choose a future appointment date and time.',400);assert(text(input.address,240)||customer.address,'Address is required before scheduling an appointment.',400);assert(text(input.city,100)||customer.city,'City is required before scheduling an appointment.',400);}
+ if(requiresAppointmentTime(status)){assert(appointmentAt,'Choose an appointment date and time.',400);assert(text(input.address,240)||customer.address,'Address is required before scheduling an appointment.',400);assert(text(input.city,100)||customer.city,'City is required before scheduling an appointment.',400);}
  if(status==='completed')assert(!appointmentAt||Date.parse(appointmentAt)<=Date.now(),'A completed historical job must have a past appointment.',400);if(status==='requested')appointmentAt='';
  return {id:randomUUID(),createdAt:stamp,updatedAt:stamp,version:1,source:'manual',status,customerId:customer.id,vehicleId:vehicle?.id||'',...contact,...snapshot,service:text(input.service,100),description:text(input.description,1800),address:text(input.address,240)||customer.address||'',city:text(input.city,100)||customer.city||'',date:text(input.date,10),time:text(input.time,40),locationType:text(input.locationType,80)||'Come to my location',appointmentAt,durationMinutes:duration,privateNotes:text(input.privateNotes,6000),partsTools:text(input.partsTools,4000),...pricingFields(input),paymentRecordedAt:['paid','partially_paid'].includes(input.paymentStatus)?stamp:'',media:[],attachments:[],attachmentStatus:{expected:0,received:0,failed:[]},notification:{state:'manual',eventId:''},timeline:[activity(user,'created',status==='completed'?'Historical completed job entered by staff.':'Customer/job entered by staff.')],updatedBy:user};
 }
@@ -169,15 +170,14 @@ async function updateJob(input,user){
  const contact=jobContactSnapshot(input,old),vehicle=jobVehicleSnapshot(input,old),at=Object.hasOwn(input,'appointmentAt')?String(input.appointmentAt||''):old.appointmentAt||'';let appointmentAt=at?dateValue(at):'';
  const next={...old,...contact,...vehicle,status,durationMinutes:duration,service:field(input,'service',100,old.service||''),description:field(input,'description',1800,old.description||''),date:field(input,'date',10,old.date||''),time:field(input,'time',40,old.time||''),address:field(input,'address',240,old.address||''),city:field(input,'city',100,old.city||''),privateNotes:field(input,'privateNotes',6000,old.privateNotes||''),partsTools:field(input,'partsTools',4000,old.partsTools||''),...pricingFields(input,old),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[])]};
  next.paymentRecordedAt=['paid','partially_paid'].includes(next.paymentStatus)&&next.paymentStatus!==old.paymentStatus?now():(old.paymentRecordedAt||'');
- if(requiresFutureSlot(status)){
-  assert(next.address&&next.city,'Address and city are required before scheduling an appointment.',400);assert(appointmentAt&&Date.parse(appointmentAt)>Date.now()&&Date.parse(appointmentAt)<Date.now()+365*86400000,'Choose a future appointment within one year.',400);
-  const changed=!activeStatuses.has(old.status)||old.appointmentAt!==appointmentAt||old.durationMinutes!==duration;if(changed)await enforceConfirmedSlot(appointmentAt,duration,next.id);
-  if(changed){const end=Date.parse(appointmentAt)+duration*60000,others=await allJobs();assert(!others.some(item=>item.id!==next.id&&activeStatuses.has(item.status)&&Date.parse(item.appointmentAt)<end&&Date.parse(item.appointmentAt)+(item.durationMinutes||60)*60000>Date.parse(appointmentAt)),'This appointment overlaps another scheduled job.',409);}
+ if(requiresAppointmentTime(status)){
+  assert(next.address&&next.city,'Address and city are required before scheduling an appointment.',400);assert(appointmentAt&&Date.parse(appointmentAt)<Date.now()+365*86400000,'Choose a valid appointment within one year.',400);
+  const changed=!activeStatuses.has(old.status)||old.appointmentAt!==appointmentAt||old.durationMinutes!==duration;if(changed&&Date.parse(appointmentAt)>=Date.now())await enforceConfirmedSlot(appointmentAt,duration,next.id);
  }else if(status==='completed')assert(!appointmentAt||Date.parse(appointmentAt)<=Date.now(),'A completed job must have a past appointment.',400);else if(status==='requested')appointmentAt='';
  next.appointmentAt=appointmentAt;
  const customer=await resolveCustomer(input,user,{existingId:input.customerId===undefined?old.customerId||'':input.customerId,fallback:next}),linkedVehicle=await resolveVehicle(input,user,customer,{existingId:input.vehicleId===undefined?old.vehicleId||'':input.vehicleId,fallback:next});next.customerId=customer.id;next.vehicleId=linkedVehicle?.id||'';
  const changedFields=['name','phone','email','year','make','model','trim','engine','mileage','licensePlate','vin','service','description','address','city','appointmentAt','status','quotedPartsCents','quotedLaborCents','partsChargeCents','laborChargeCents','additionalFeesCents','discountCents','taxCents','finalChargedCents','amountPaidCents','paymentStatus'].filter(key=>String(old[key]??'')!==String(next[key]??''));
- if(changedFields.length)next.timeline.push(activity(user,'edited','Updated customer, vehicle, appointment or pricing: '+changedFields.join(', ')));if(old.status!==next.status||old.appointmentAt!==next.appointmentAt)next.timeline.push(activity(user,'status',`Status: ${next.status}${next.appointmentAt?' · '+next.appointmentAt:''}`));assert(next.timeline.length<=1000,'Conversation history capacity reached; contact your administrator.',409);await writeJson(jobPath(next.id),next,row.etag);await touchJobs('updated');return next;
+ if(changedFields.length)next.timeline.push(activity(user,'edited','Updated customer, vehicle, appointment or pricing: '+changedFields.join(', ')));if(old.status!==next.status||old.appointmentAt!==next.appointmentAt)next.timeline.push(activity(user,'status',`Status: ${next.status}${next.appointmentAt?' · '+next.appointmentAt:''}`));assert(next.timeline.length<=1000,'Conversation history capacity reached; contact your administrator.',409);await writeJson(jobPath(next.id),next,row.etag);await touchJobs('updated');const overlaps=overlappingAppointments(next,await allJobs());return {job:next,overlaps,overlapWarning:appointmentOverlapWarning(overlaps)};
 }
 async function addMessage(input,user){
  const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this lead from Trash before editing it.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);const note=text(input.text,2000);assert(note,'Enter what was discussed.',400);assert(['sms','whatsapp','call','note'].includes(input.channel),'Choose a communication type.',400);
@@ -339,7 +339,7 @@ export default async function handler(req,res){
  if(action==='mark-customer-quote-sent')return ok(res,{partsRequest:await withScheduleLock(()=>markCustomerQuoteSent(input,user.email))});
  if(action==='attach-square-link')return ok(res,{partsRequest:await withScheduleLock(()=>attachSquareLink(input,user.email))});
  if(action==='copy-estimate-to-job')return ok(res,await withScheduleLock(()=>copyEstimateToJob(input,user.email)));
- if(action==='create')return await withScheduleLock(async()=>{const customer=await resolveCustomer(input,user.email,{fallback:input}),vehicle=await resolveVehicle(input,user.email,customer,{fallback:input}),job=manualJob(input,user.email,customer,vehicle),reference=await reserveReference(job.id);job.reference=reference;try{await writeJson(jobPath(job.id),job);}catch(error){await releaseReference(reference,job.id).catch(()=>{});throw error;}await touchJobs('created');return ok(res,{id:job.id,reference,job:publicJob(job)},201);});
+ if(action==='create')return await withScheduleLock(async()=>{const customer=await resolveCustomer(input,user.email,{fallback:input}),vehicle=await resolveVehicle(input,user.email,customer,{fallback:input}),job=manualJob(input,user.email,customer,vehicle),reference=await reserveReference(job.id);job.reference=reference;try{await writeJson(jobPath(job.id),job);}catch(error){await releaseReference(reference,job.id).catch(()=>{});throw error;}await touchJobs('created');const overlaps=overlappingAppointments(job,await allJobs());return ok(res,{id:job.id,reference,job:publicJob(job),overlaps,overlapWarning:appointmentOverlapWarning(overlaps)},201);});
  if(action==='retry-notification'){assert(typeof input.id==='string','Choose a request.',400);return ok(res,{notification:await notifyNewRequest(input.id)});}
  if(['trash','restore','purge'].includes(action))return await withScheduleLock(async()=>{
   assert(canUseOwnerWorkspace(user),'Owner access required.',403);assert(typeof input.id==='string'&&typeof input.confirmReference==='string','Choose a lead and confirm its reference.',400);const record=await jobById(input.id);assert(record,'Lead not found.',404);const old=record.value;assert(websiteRequest(old),'Only website service requests can be moved to Trash.',409);assert(Number(input.version)===old.version,'This lead changed. Refresh and try again.',409);assert(input.confirmReference===(old.reference||old.id),'Lead reference does not match.',400);assert(['requested','cancelled'].includes(old.status),'Only unconfirmed or cancelled leads can be deleted. Cancel a scheduled appointment first.',409);
@@ -348,6 +348,6 @@ export default async function handler(req,res){
   assert(input.confirmText==='DELETE','Type DELETE to confirm permanent deletion.',400);await rate('purge-lead:'+user.email,6,3600000);let job=old;if(!old.purgePendingAt){job={...old,version:old.version+1,updatedAt:now(),purgePendingAt:now(),purgeBy:user.email};await writeJson(jobPath(job.id),job,record.etag);}const paths=new Set();for(const file of [...(job.attachments||[]),...(job.media||[])])if(Number.isInteger(file.index)&&file.type)paths.add(mediaPath(job.id,file.index,file.type));for(const path of paths)await remove(path);await remove(jobPath(job.id));if(job.reference)await releaseReference(job.reference,job.id);await touchJobs('purge');return ok(res,{id:job.id,deleted:true,mediaRemoved:paths.size});
  });
  if(action==='message')return ok(res,{id:input.id,job:publicJob(await withScheduleLock(()=>addMessage(input,user.email)))});
- if(action==='update')return ok(res,{id:input.id,job:publicJob(await withScheduleLock(()=>updateJob(input,user.email)))});
+ if(action==='update'){const saved=await withScheduleLock(()=>updateJob(input,user.email));return ok(res,{id:input.id,job:publicJob(saved.job),overlaps:saved.overlaps,overlapWarning:saved.overlapWarning});}
  assert(false,'Unknown action.',400);
 }catch(error){return fail(res,error);}}
