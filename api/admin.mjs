@@ -1,11 +1,11 @@
 import {randomUUID,randomBytes} from 'node:crypto';
 import {sendTelegramTest} from '../lib/telegram.mjs';
-import {ADMINS,SECRET,text,digest,same,passwordHash,verifyPassword,sign,unsign,cookie,cookieFrom,guard,body,assert,fail} from '../lib/auth.mjs';
+import {ADMINS,SECRET,text,digest,same,passwordHash,verifyPassword,sign,unsign,cookie,cookieFrom,guard,body,assert,fail,developerCredentials,developerAccessEnvEnabled} from '../lib/auth.mjs';
 import {
  available,readJson,writeJson,remove,account,accountPath,rate,clientIp,jobById,jobPath,allJobs,
  customerById,customerPath,allCustomers,vehicleById,vehiclePath,allVehicles,partsRequestById,
  partsRequestPath,allPartsRequests,listAll,serviceCatalogPath,partsSettingsPath,customerQuotePath,getMedia,mediaPath,
- withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker
+ withScheduleLock,reserveReference,releaseReference,touchJobs,jobMarker,relativePath,blobPathFor
 } from '../lib/private-store.mjs';
 import {settings,validateSettings,SETTINGS_PATH,enforceConfirmedSlot,confirmedConflicts} from '../lib/availability.mjs';
 import {pricingFields} from '../lib/staff-pricing.mjs';
@@ -21,11 +21,34 @@ import {notifyNewRequest} from '../lib/notifications.mjs';
 import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeOwnerPushSubscription,sendOwnerPushTest,retryOwnerPushRequest} from '../lib/push.mjs';
 import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
-import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
+import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,completePhotoUpload,cancelPendingPhotoUpload,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
 export const ownerEmail=()=>ADMINS[0];
+const DEVELOPER_ACCESS_PATH='settings/developer-access.json';
+const DEVELOPER_AUDIT_PREFIX='developer-audit/';
+export const canUseOwnerWorkspace=user=>typeof user==='string'?user===ownerEmail()||user===developerCredentials()?.email:user?.role==='owner'||user?.role==='developer';
+const ownerToggleDefault=()=>process.env.VERCEL_ENV==='preview';
+async function ownerDeveloperAccessEnabled(){const row=await readJson(DEVELOPER_ACCESS_PATH);return typeof row?.value?.enabled==='boolean'?row.value.enabled:ownerToggleDefault();}
+async function developerAccessEnabled(){return Boolean(developerCredentials())&&developerAccessEnvEnabled()&&await ownerDeveloperAccessEnabled();}
+async function developerAccessState(){const credentials=developerCredentials(),ownerEnabled=await ownerDeveloperAccessEnabled(),environmentEnabled=developerAccessEnvEnabled();return {ownerEnabled,environmentEnabled,credentialsConfigured:Boolean(credentials),enabled:Boolean(credentials)&&ownerEnabled&&environmentEnabled};}
+async function createAuditEntry({who,role,action,target='',status='started'}){
+ const entry={id:randomUUID(),at:now(),who,role,action,what:action,target,status},path=DEVELOPER_AUDIT_PREFIX+entry.id+'.json',stored=await writeJson(path,entry);
+ return {path,entry,etag:stored.etag};
+}
+async function finishAuditEntry(audit,status){if(!audit)return;try{await writeJson(audit.path,{...audit.entry,status,completedAt:now()},audit.etag);}catch(error){console.error('Developer audit completion failed',error.name||'Error');}}
+export async function beginDeveloperAudit(user,action,target=''){
+ if(user?.role!=='developer')return null;
+ return createAuditEntry({who:user.email,role:'developer',action:text(action,80).replace(/[^a-zA-Z0-9_-]/g,''),target:text(target,80).replace(/[^a-zA-Z0-9_-]/g,''),status:'started'});
+}
+export async function finishDeveloperAudit(audit,status){return finishAuditEntry(audit,status);}
+async function developerAuditEntries(){
+ const files=await listAll(DEVELOPER_AUDIT_PREFIX,2000),rows=[];
+ for(let i=0;i<files.length;i+=12){rows.push(...await Promise.all(files.slice(i,i+12).map(async file=>(await readJson(relativePath(file.pathname)))?.value||null)));}
+ return rows.filter(Boolean).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))).slice(0,100);
+}
+const developerRestrictedAction=action=>action==='archive-customer'||/(password|payout|billing)/i.test(action)||/(delete|remove|purge)[-_]customer|customer[-_](delete|remove|purge)/i.test(action);
 const activeStatuses=new Set(APPOINTMENT_STATUSES);
 const websiteRequest=job=>job?.source!=='manual';
 const DEFAULT_SERVICE_CATALOG=Object.freeze([
@@ -39,15 +62,23 @@ const DEFAULT_SERVICE_CATALOG=Object.freeze([
 ]);
 
 async function startSession(email,hash,res){
+ const role=email===ownerEmail()?'owner':email===developerCredentials()?.email?'developer':'manager';
  const sid=randomBytes(32).toString('hex'),exp=Date.now()+43200000;
- await writeJson(`sessions/${digest(sid)}.json`,{email,exp,version:digest(hash)});
- res.setHeader('Set-Cookie',cookie(sign({email,sid,exp})));
+ await writeJson(`sessions/${digest(sid)}.json`,{email,role,exp,version:digest(hash)});
+ res.setHeader('Set-Cookie',cookie(sign({email,role,sid,exp})));
 }
 export async function session(req){
  const data=unsign(cookieFrom(req));
- if(!data||!ADMINS.includes(data.email)||!/^[a-f0-9]{64}$/.test(data.sid||''))return null;
- const [stored,person]=await Promise.all([readJson(`sessions/${digest(data.sid)}.json`),account(data.email)]);
- return stored&&person&&stored.value.email===data.email&&stored.value.exp>Date.now()&&stored.value.version===digest(person.value.hash)?data:null;
+ if(!data||!/^[a-f0-9]{64}$/.test(data.sid||''))return null;
+ const stored=await readJson(`sessions/${digest(data.sid)}.json`);
+ if(!stored||stored.value.email!==data.email||stored.value.exp<=Date.now())return null;
+ if(data.role==='developer'){
+  const credentials=developerCredentials();if(!credentials||data.email!==credentials.email||stored.value.role!=='developer'||!await developerAccessEnabled()||stored.value.version!==digest(credentials.hash))return null;
+  return {...data,role:'developer'};
+ }
+ if(!ADMINS.includes(data.email))return null;
+ const person=await account(data.email),role=data.email===ownerEmail()?'owner':'manager',tokenRole=data.role||role,storedRole=stored.value.role||role;
+ return person&&tokenRole===role&&storedRole===role&&stored.value.version===digest(person.value.hash)?{...data,role}:null;
 }
 function publicJob(job){const {uploadHash,uploadUntil,continuationHash,intakeHash,...safe}=job;return safe;}
 const activity=(who,kind,message)=>({id:randomUUID(),at:now(),by:who,kind,text:message});
@@ -153,7 +184,7 @@ async function addMessage(input,user){
  const next={...old,version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,input.channel,note)]};assert(next.timeline.length<=1000,'Conversation history capacity reached; contact your administrator.',409);await writeJson(jobPath(next.id),next,row.etag);await touchJobs('message');return next;
 }
 async function markQuoteSent(input,user){
- assert(user===ownerEmail(),'Owner access required.',403);const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this job before recording a quote.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);assert(Number.isSafeInteger(old.finalJobTotalCents)||Number.isSafeInteger(old.quotedTotalCents),'Record quoted parts and/or labor before marking a quote sent.',409);assert(!old.quoteSentAt,'A quote sent date is already recorded for this job.',409);const stamp=now(),next={...old,quoteSentAt:stamp,version:old.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'quote_sent','Owner recorded that a quote was sent. No message was sent by this action.')]};await writeJson(jobPath(next.id),next,row.etag);await touchJobs('quote-sent-recorded');return next;
+ assert(canUseOwnerWorkspace(user),'Owner access required.',403);const row=await jobById(input.id);assert(row,'Job not found.',404);const old=row.value;assert(!old.deletedAt,'Restore this job before recording a quote.',409);assert(Number(input.version)===old.version,'This job changed in another window. Refresh before saving.',409);assert(Number.isSafeInteger(old.finalJobTotalCents)||Number.isSafeInteger(old.quotedTotalCents),'Record quoted parts and/or labor before marking a quote sent.',409);assert(!old.quoteSentAt,'A quote sent date is already recorded for this job.',409);const stamp=now(),next={...old,quoteSentAt:stamp,version:old.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'quote_sent','Owner recorded that a quote was sent. No message was sent by this action.')]};await writeJson(jobPath(next.id),next,row.etag);await touchJobs('quote-sent-recorded');return next;
 }
 async function createPartsRequest(input,user){
  const jobRow=await jobById(input.jobId);assert(jobRow,'Choose an existing customer job before creating a parts request.',404);const linked=await ensureJobRelations(jobRow,user);assert(linked.vehicle,'Add the customer vehicle before creating a parts request.',409);
@@ -166,15 +197,15 @@ async function updatePartsRequest(input,user){
  const next={...old,...fields,publicQuote:{},workflow:{...readiness,updatedAt:now()},proposedEstimateCents:proposedEstimate(selected,await partsSettings(),fields),version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'edited','Updated parts lookup details. Existing customer quote link revoked.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-request-updated');return next;
 }
 async function addSupplierQuote(input,user){
- const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);if(old.publicQuote?.tokenHash)await remove(customerQuotePath(old.publicQuote.tokenHash));const settings=await partsSettings(),quote={id:randomUUID(),...supplierQuoteFields(input),markupPercent:settings.markupPercent,salesTaxPercent:settings.salesTaxPercent,checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40);
+ const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);if(old.publicQuote?.tokenHash)await remove(customerQuotePath(old.publicQuote.tokenHash));const settings=await partsSettings(),fields=supplierQuoteFields(input),quote={id:randomUUID(),...fields,markupPercent:fields.markupPercent??settings.markupPercent,salesTaxPercent:settings.salesTaxPercent,checkedAt:now(),enteredBy:user},quotes=[...(old.quotes||[]),quote].slice(-40);
  const next={...old,quotes,selectedQuoteId:quote.id,publicQuote:{},status:['draft','lookup_needed','researching'].includes(old.status)?'quoted':old.status,proposedEstimateCents:proposedEstimate(quote,settings,old),approval:{state:'requires_owner_approval',approvedAt:'',approvedBy:''},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'supplier_quote','Manual supplier quote recorded. Verify fitment before communicating a price. Existing customer quote link revoked.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('supplier-quote-recorded');return next;
 }
 async function approvePartsEstimate(input,user){
- assert(user===ownerEmail(),'Only the owner can approve a parts estimate for manual customer discussion.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);assert(old.compatibilityStatus==='verified_by_josh','Verify compatibility before approving an estimate.',409);assert(Number.isSafeInteger(old.proposedEstimateCents),'Record a real supplier price and configure markup/labor before approving an estimate.',409);
+ assert(canUseOwnerWorkspace(user),'Only the owner can approve a parts estimate for manual customer discussion.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const old=row.value;assert(Number(input.version)===old.version,'This parts request changed. Refresh and try again.',409);assert(old.compatibilityStatus==='verified_by_josh','Verify compatibility before approving an estimate.',409);assert(Number.isSafeInteger(old.proposedEstimateCents),'Record a real supplier price and configure markup/labor before approving an estimate.',409);
  const next={...old,status:'approved',approval:{state:'approved_for_manual_discussion',approvedAt:now(),approvedBy:user},version:old.version+1,updatedAt:now(),updatedBy:user,timeline:[...(old.timeline||[]),activity(user,'approved','Owner approved this estimate for manual discussion. No message was sent.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('parts-estimate-approved');return next;
 }
 async function createCustomerQuote(input,user){
- assert(user===ownerEmail(),'Only Josh can share a customer quote.',403);
+ assert(canUseOwnerWorkspace(user),'Only Josh can share a customer quote.',403);
  const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
  assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);
  assert(request.approval?.state==='approved_for_manual_discussion','Approve the estimate for manual discussion before creating a customer quote.',409);
@@ -186,7 +217,7 @@ async function createCustomerQuote(input,user){
  await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('customer-quote-drafted');return {partsRequest:next,token,quoteId:tokenHash};
 }
 async function markCustomerQuoteSent(input,user){
- assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(canUseOwnerWorkspace(user),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
  assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);const hash=request.publicQuote?.tokenHash;assert(hash,'Prepare the customer quote link first.',409);
  const quoteRow=await readJson(customerQuotePath(hash));assert(quoteRow,'Customer quote link expired. Create a new link.',404);const stamp=now();
  const quote={...quoteRow.value,sentAt:quoteRow.value.sentAt||stamp};await writeJson(customerQuotePath(hash),quote,quoteRow.etag);
@@ -195,13 +226,13 @@ async function markCustomerQuoteSent(input,user){
  await touchJobs('customer-quote-sent');return next;
 }
 async function attachSquareLink(input,user){
- assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(canUseOwnerWorkspace(user),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
  assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);assert(request.publicQuote?.decision==='approved','The customer must approve the quote before adding a payment link.',409);
  const quoteRow=await readJson(customerQuotePath(request.publicQuote.tokenHash));assert(quoteRow,'Customer quote link expired. Create a new quote.',404);const link=squarePaymentUrl(input.paymentLink);assert(link,'Enter a Square payment link.',400);
  await writeJson(customerQuotePath(request.publicQuote.tokenHash),{...quoteRow.value,paymentLink:link},quoteRow.etag);const stamp=now(),next={...request,version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'square_link_attached','Owner attached a Square payment link. No payment was initiated.')]};await writeJson(partsRequestPath(next.id),next,row.etag);await touchJobs('square-link-attached');return next;
 }
 async function copyEstimateToJob(input,user){
- assert(user===ownerEmail(),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
+ assert(canUseOwnerWorkspace(user),'Owner access required.',403);const row=await partsRequestById(input.id);assert(row,'Parts request not found.',404);const request=row.value;
  assert(Number(input.version)===request.version,'This parts request changed. Refresh and try again.',409);assert(request.approval?.state==='approved_for_manual_discussion','Approve the estimate before copying it to the job.',409);
  const jobRow=await jobById(request.jobId);assert(jobRow&&!jobRow.value.deletedAt,'The linked job is unavailable.',409);const job=jobRow.value,quote=(request.quotes||[]).find(item=>item.id===request.selectedQuoteId),lines=publicQuoteSnapshot(request,job).lines;
  const priceKeys=['quotedPartsCents','quotedLaborCents','partsChargeCents','laborChargeCents','additionalFeesCents','discountCents','taxCents','finalChargedCents'];const hasExisting=priceKeys.some(key=>Number.isSafeInteger(job[key]));
@@ -210,50 +241,86 @@ async function copyEstimateToJob(input,user){
  await writeJson(jobPath(nextJob.id),nextJob,jobRow.etag);const nextRequest={...request,version:request.version+1,updatedAt:stamp,updatedBy:user,timeline:[...(request.timeline||[]),activity(user,'estimate_copied','Approved estimate copied to the linked job quote fields by owner confirmation.')]};await writeJson(partsRequestPath(nextRequest.id),nextRequest,row.etag);await touchJobs('estimate-copied');return {job:nextJob,partsRequest:nextRequest};
 }
 
-export default async function handler(req,res){try{
- guard(req,res);assert(available()&&SECRET().length>=40,'Staff sign-in is temporarily unavailable.',503);const action=String(req.query?.action||'');
+export default async function handler(req,res){
+ let responseStatus=200,auditEntry=null;const originalStatus=res.status.bind(res),originalJson=res.json.bind(res);
+ res.status=function(code){responseStatus=code;return originalStatus.call(this,code);};
+ res.json=async function(value){if(auditEntry){const entry=auditEntry;auditEntry=null;await finishAuditEntry(entry,responseStatus>=200&&responseStatus<400?'completed':'failed');}return originalJson.call(this,value);};
+ try{
+ guard(req,res);if(!available()||SECRET().length<40){const message=process.env.VERCEL_ENV==='preview'?"Staff sign-in isn't set up on this preview yet.":'The service is temporarily unavailable. Please retry later.';throw Object.assign(new Error(message),{status:503,exposePublicMessage:true});}const action=String(req.query?.action||'');
  if(req.method==='POST'&&['login','activate'].includes(action)){
-  const input=body(req),email=text(input.email,180).toLowerCase();await rate('auth-ip:'+clientIp(req),30);await rate('auth-email:'+email,12);assert(ADMINS.includes(email),'Email or credentials were not accepted.',401);const person=await account(email);
+  const input=body(req),email=text(input.email,180).toLowerCase();await rate('auth-ip:'+clientIp(req),30);await rate('auth-email:'+email,12);
+  const credentials=developerCredentials();
+  if(action==='login'&&credentials&&email===credentials.email){
+   if(!await developerAccessEnabled()){await createAuditEntry({who:email,role:'developer',action:'login-failed',status:'failed'});assert(false,'Email or password was not accepted.',401);}
+   if(!await verifyPassword(input.password,credentials.hash)){await createAuditEntry({who:email,role:'developer',action:'login-failed',status:'failed'});assert(false,'Email or password was not accepted.',401);}
+   const audit=await createAuditEntry({who:email,role:'developer',action:'login',status:'started'});try{await startSession(email,credentials.hash,res);await finishAuditEntry(audit,'completed');}catch(error){await finishAuditEntry(audit,'failed');throw error;}return ok(res,{email,role:'developer'});
+  }
+  assert(ADMINS.includes(email),'Email or credentials were not accepted.',401);const person=await account(email);
   if(action==='activate'){const role=email===ADMINS[0]?'OWNER':'MANAGER',expiry=Number(process.env.JM_INVITE_EXPIRES||0);assert(!person&&expiry>Date.now()&&same(digest(text(input.token,160)),process.env[`JM_${role}_INVITE_HASH`]||''),'This activation link is invalid, expired, or already used. Sign in or contact your site administrator.',401);assert(typeof input.password==='string'&&input.password.length>=12&&input.password.length<=128,'Choose a password of 12–128 characters.',400);const hash=await passwordHash(input.password);await writeJson(accountPath(email),{hash,createdAt:now(),changedAt:now()});await startSession(email,hash,res);return ok(res,{email});}
-  assert(person&&await verifyPassword(input.password,person.value.hash),'Email or password was not accepted.',401);await startSession(email,person.value.hash,res);return ok(res,{email});
+  assert(person&&await verifyPassword(input.password,person.value.hash),'Email or password was not accepted.',401);await startSession(email,person.value.hash,res);return ok(res,{email,role:email===ownerEmail()?'owner':'manager'});
  }
  const user=await session(req);assert(user,'Sign in to view this private workspace.',401);
- if(req.method==='GET'&&action==='session')return ok(res,{email:user.email});
+ if(req.method==='GET'&&action==='session')return ok(res,{email:user.email,role:user.role});
+ if(req.method==='GET'&&action==='developer-access'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,await developerAccessState());}
+ if(req.method==='GET'&&action==='developer-audit'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{entries:await developerAuditEntries()});}
  if(req.method==='GET'&&action==='jobs'){const [jobs,marker]=await Promise.all([allJobs(),jobMarker()]);return ok(res,{jobs:jobs.map(publicJob),marker});}
  if(req.method==='GET'&&action==='crm'){const [customers,vehicles,partsRequests,items,pricing]=await Promise.all([allCustomers(),allVehicles(),allPartsRequests(),catalog(),partsSettings()]);return ok(res,{customers,vehicles,partsRequests,serviceCatalog:items,partsSettings:pricing});}
  if(req.method==='GET'&&action==='value'){
-  assert(user.email===ownerEmail(),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
-  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=file.pathname.replace(process.env.JM_DATA_PREFIX||'','').slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(file.pathname.replace(process.env.JM_DATA_PREFIX||'',''));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
+  assert(canUseOwnerWorkspace(user),'Owner access required.',403);const current=new Date().toISOString().slice(0,7),start=String(req.query?.start||current),end=String(req.query?.end||current);assert(validMonth(start)&&validMonth(end)&&start<=end,'Choose a valid month range.',400);const span=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;assert(span<=36,'Choose a range of 36 months or less.',400);
+  const [jobs,partsRequests,files]=await Promise.all([allJobs(),allPartsRequests(),listAll('analytics/daily-',20000)]),selectedFiles=files.filter(file=>{const day=relativePath(file.pathname).slice('analytics/daily-'.length,'analytics/daily-'.length+10),month=day.slice(0,7);return month>=start&&month<=end;});const daily=[];for(let i=0;i<selectedFiles.length;i+=12){daily.push(...await Promise.all(selectedFiles.slice(i,i+12).map(async file=>{const row=await readJson(relativePath(file.pathname));return row?.value||null;})));}return ok(res,{months:aggregateValue({start,end,jobs,partsRequests,daily:daily.filter(Boolean)})});
  }
- if(req.method==='GET'&&action==='photos'){assert(user.email===ownerEmail(),'Owner access required.',403);const [photos,workPosts]=await Promise.all([allPhotos(),allWorkPosts()]);return ok(res,{photos:photos.map(({uploadHash,uploadUntil,pendingSize,...photo})=>photo),workPosts});}
+ if(req.method==='GET'&&action==='photos'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);const [photos,workPosts]=await Promise.all([allPhotos(),allWorkPosts()]);return ok(res,{photos:photos.map(({uploadHash,uploadUntil,pendingSize,...photo})=>photo),workPosts});}
  if(req.method==='GET'&&action==='changes')return ok(res,{marker:await jobMarker()});
  if(req.method==='GET'&&action==='availability')return ok(res,{availability:await settings()});
- if(req.method==='GET'&&action==='push-status'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await ownerPushStatus()});}
- if(req.method==='GET'&&action==='push-request-status'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await ownerPushRequestStatus(req.query?.id)});}
+ if(req.method==='GET'&&action==='push-status'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{push:await ownerPushStatus()});}
+ if(req.method==='GET'&&action==='push-request-status'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{push:await ownerPushRequestStatus(req.query?.id)});}
  if(req.method==='GET'&&['file','calendar'].includes(action)){
   const record=await jobById(req.query?.id);assert(record,'Not found.',404);if(action==='calendar'){res.setHeader('Content-Type','text/calendar; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="josh-mobile-appointment.ics"');return res.status(200).end(calendar(record.value));}
   const index=Number(req.query?.index),media=Number.isInteger(index)&&index>=0&&index<6?record.value.media?.find(item=>item.index===index):null;assert(media,'Not found.',404);const file=await getMedia(media.path);assert(file,'Not found.',404);res.setHeader('Content-Type',media.type);res.setHeader('Content-Disposition','inline');res.status(200);for await(const chunk of file.stream)res.write(Buffer.from(chunk));return res.end();
  }
+ if(user.role==='developer'&&req.method!=='GET'&&developerRestrictedAction(action)){
+  auditEntry=await createAuditEntry({who:user.email,role:user.role,action:text(action,80).replace(/[^a-zA-Z0-9_-]/g,''),target:text(req.query?.id||'',80).replace(/[^a-zA-Z0-9_-]/g,''),status:'started'});
+  assert(false,'Developer access cannot change owner password, payout or billing details, or delete customer records.',403);
+ }
  assert(req.method==='POST','Method not allowed.',405);const input=body(req);
- if(action==='telegram-test'){assert(user.email===ownerEmail(),'Owner access required.',403);await rate('telegram-test:'+user.email,3,3600000);return ok(res,{telegram:await sendTelegramTest()});}
- if(action==='push-subscribe'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await saveOwnerPushSubscription(input.subscription)});}
- if(action==='push-unsubscribe'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{push:await removeOwnerPushSubscription(input.subscription)});}
- if(action==='push-test'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await sendOwnerPushTest()});}
- if(action==='push-retry'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{result:await retryOwnerPushRequest(input.id)});}
+ if(user.role==='developer'){
+  const target=text(input.id||input.jobId||input.customerId||input.vehicleId||'',80).replace(/[^a-zA-Z0-9_-]/g,'');
+  auditEntry=await createAuditEntry({who:user.email,role:user.role,action:text(action,80).replace(/[^a-zA-Z0-9_-]/g,''),target,status:'started'});
+  if(action==='update-customer'&&input.status==='archived'){
+   const existing=await customerById(input.id);assert(existing?.value?.status==='archived','Developer access cannot delete customer records.',403);
+  }
+ }
+ if(action==='developer-access'){
+  assert(user.email===ownerEmail(),'Owner access required.',403);assert(typeof input.enabled==='boolean','Choose whether developer access is allowed.',400);
+  const audit=await createAuditEntry({who:user.email,role:'owner',action:input.enabled?'developer-access-enabled':'developer-access-disabled',status:'started'});
+  try{const prior=await readJson(DEVELOPER_ACCESS_PATH);await writeJson(DEVELOPER_ACCESS_PATH,{enabled:input.enabled,updatedAt:now(),updatedBy:user.email},prior?.etag);await finishAuditEntry(audit,'completed');return ok(res,{enabled:input.enabled});}
+  catch(error){await finishAuditEntry(audit,'failed');throw error;}
+ }
+ if(action==='telegram-test'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);await rate('telegram-test:'+user.email,3,3600000);return ok(res,{telegram:await sendTelegramTest()});}
+ if(action==='push-subscribe'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{push:await saveOwnerPushSubscription(input.subscription)});}
+ if(action==='push-unsubscribe'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{push:await removeOwnerPushSubscription(input.subscription)});}
+ if(action==='push-test'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{result:await sendOwnerPushTest()});}
+ if(action==='push-retry'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{result:await retryOwnerPushRequest(input.id)});}
  if(action==='mark-quote-sent')return ok(res,{job:await markQuoteSent(input,user.email)});
  if(action==='photo-upload-token'){
-  assert(user.email===ownerEmail(),'Owner access required.',403);assert(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=PHOTO_MAX_BATCH,'Choose between 1 and 20 photos.',400);
+  assert(canUseOwnerWorkspace(user),'Owner access required.',403);assert(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=PHOTO_MAX_BATCH,'Choose between 1 and 20 photos.',400);
+  const files=input.files.map(file=>{const size=Number(file.size),originalSize=Number(file.originalSize),name=text(file.name||'Photo',180);assert(Number.isSafeInteger(size)&&size>0&&size<=PHOTO_MAX_BYTES,'Compressed photos must be 3 MB or smaller.',413);assert(Number.isFinite(originalSize)&&originalSize>0&&originalSize<=PHOTO_MAX_ORIGINAL_BYTES,'Original photos must be 50 MB or smaller.',413);return {file,size,name};});
   const uploads=[];
-  for(const file of input.files){const size=Number(file.size),name=text(file.name||'Photo',180);assert(Number.isSafeInteger(size)&&size>0&&size<=PHOTO_MAX_BYTES,'Compressed photos must be 3 MB or smaller.',413);assert(Number(file.originalSize)>0&&Number(file.originalSize)<=PHOTO_MAX_ORIGINAL_BYTES,'Original photos must be 12 MB or smaller.',413);let row,token=randomBytes(32).toString('hex');
-   if(file.id){const prior=await getPhoto(file.id);assert(prior,'Photo not found.',404);row=await updatePhoto(file.id,{name,status:prior.value.status,uploadHash:digest(token),uploadUntil:Date.now()+10*60*1000,pendingSize:size});}
-   else row=await createPendingPhoto({name,size,uploadHash:digest(token)});
-   uploads.push({id:row.id,token,path:photoBlobPath(row.id),size});
-  }return ok(res,{uploads},201);
+  try{
+   for(const {file,size,name} of files){let row,token=randomBytes(32).toString('hex');
+    if(file.id){const prior=await getPhoto(file.id);assert(prior,'Photo not found.',404);row=await updatePhoto(file.id,{name,status:prior.value.status,uploadHash:digest(token),uploadUntil:Date.now()+10*60*1000,pendingSize:size});}
+    else row=await createPendingPhoto({name,size,uploadHash:digest(token)});
+    uploads.push({id:row.id,token,path:blobPathFor(photoBlobPath(row.id)),size});
+   }
+   return ok(res,{uploads},201);
+  }catch(error){await Promise.all(uploads.map(item=>cancelPendingPhotoUpload(item.id,item.token).catch(()=>false)));throw error;}
  }
- if(action==='photo-edit'){assert(user.email===ownerEmail(),'Owner access required.',403);const photo=await updatePhoto(input.id,{name:text(input.name,180),alt:text(input.alt,240),tags:Array.isArray(input.tags)?input.tags:[],sortOrder:Number.isFinite(Number(input.sortOrder))?Number(input.sortOrder):Date.now()});return ok(res,{photo});}
- if(action==='photo-delete'){assert(user.email===ownerEmail(),'Owner access required.',403);await removePhoto(input.id);return ok(res,{deleted:true});}
- if(action==='work-post-save'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{workPost:await saveWorkPost(input,user.email)});}
- if(action==='work-post-delete'){assert(user.email===ownerEmail(),'Owner access required.',403);await removeWorkPost(input.id);return ok(res,{deleted:true});}
+ if(action==='photo-upload-cancel'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{cancelled:await cancelPendingPhotoUpload(input.id,input.token)});}
+ if(action==='photo-upload-complete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{photo:await completePhotoUpload({id:input.id,size:input.size})});}
+ if(action==='photo-edit'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);const photo=await updatePhoto(input.id,{name:text(input.name,180),caption:text(input.caption,500),alt:text(input.alt,240),tags:Array.isArray(input.tags)?input.tags:[],sortOrder:Number.isFinite(Number(input.sortOrder))?Number(input.sortOrder):Date.now()});return ok(res,{photo});}
+ if(action==='photo-delete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);await removePhoto(input.id);return ok(res,{deleted:true});}
+ if(action==='work-post-save'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);return ok(res,{workPost:await saveWorkPost(input,user.email)});}
+ if(action==='work-post-delete'){assert(canUseOwnerWorkspace(user),'Owner access required.',403);await removeWorkPost(input.id);return ok(res,{deleted:true});}
  if(action==='logout'){await remove(`sessions/${digest(user.sid)}.json`);res.setHeader('Set-Cookie',cookie('',0));return ok(res);}
  if(action==='change-password'){await rate('password:'+user.email,6);const person=await account(user.email);assert(await verifyPassword(input.oldPassword,person.value.hash),'Current password was not accepted.',400);assert(typeof input.newPassword==='string'&&input.newPassword.length>=12&&input.newPassword.length<=128,'Choose a password of 12–128 characters.',400);assert(input.newPassword!==input.oldPassword,'Use a different password.',400);const hash=await passwordHash(input.newPassword);await writeJson(accountPath(user.email),{...person.value,hash,changedAt:now()},person.etag);res.setHeader('Set-Cookie',cookie('',0));return ok(res,{signOut:true});}
  if(action==='availability'){const next=validateSettings(input),saved=await withScheduleLock(async()=>{const old=await readJson(SETTINGS_PATH);await writeJson(SETTINGS_PATH,next,old?.etag);return next;});return ok(res,{availability:saved,conflicts:await confirmedConflicts(saved)});}
@@ -275,7 +342,7 @@ export default async function handler(req,res){try{
  if(action==='create')return await withScheduleLock(async()=>{const customer=await resolveCustomer(input,user.email,{fallback:input}),vehicle=await resolveVehicle(input,user.email,customer,{fallback:input}),job=manualJob(input,user.email,customer,vehicle),reference=await reserveReference(job.id);job.reference=reference;try{await writeJson(jobPath(job.id),job);}catch(error){await releaseReference(reference,job.id).catch(()=>{});throw error;}await touchJobs('created');return ok(res,{id:job.id,reference,job:publicJob(job)},201);});
  if(action==='retry-notification'){assert(typeof input.id==='string','Choose a request.',400);return ok(res,{notification:await notifyNewRequest(input.id)});}
  if(['trash','restore','purge'].includes(action))return await withScheduleLock(async()=>{
-  assert(user.email===ownerEmail(),'Owner access required.',403);assert(typeof input.id==='string'&&typeof input.confirmReference==='string','Choose a lead and confirm its reference.',400);const record=await jobById(input.id);assert(record,'Lead not found.',404);const old=record.value;assert(websiteRequest(old),'Only website service requests can be moved to Trash.',409);assert(Number(input.version)===old.version,'This lead changed. Refresh and try again.',409);assert(input.confirmReference===(old.reference||old.id),'Lead reference does not match.',400);assert(['requested','cancelled'].includes(old.status),'Only unconfirmed or cancelled leads can be deleted. Cancel a scheduled appointment first.',409);
+  assert(canUseOwnerWorkspace(user),'Owner access required.',403);assert(typeof input.id==='string'&&typeof input.confirmReference==='string','Choose a lead and confirm its reference.',400);const record=await jobById(input.id);assert(record,'Lead not found.',404);const old=record.value;assert(websiteRequest(old),'Only website service requests can be moved to Trash.',409);assert(Number(input.version)===old.version,'This lead changed. Refresh and try again.',409);assert(input.confirmReference===(old.reference||old.id),'Lead reference does not match.',400);assert(['requested','cancelled'].includes(old.status),'Only unconfirmed or cancelled leads can be deleted. Cancel a scheduled appointment first.',409);
   if(action==='trash'){assert(!old.deletedAt,'This lead is already in Trash.',409);const at=now(),job={...old,version:old.version+1,updatedAt:at,deletedAt:at,deletedBy:user.email,timeline:[...(old.timeline||[]),activity(user.email,'trash','Lead moved to Trash by staff.')]};await writeJson(jobPath(job.id),job,record.etag);await touchJobs('trash');return ok(res,{id:job.id,job:publicJob(job)});}
   assert(old.deletedAt,'Move this lead to Trash first.',409);if(action==='restore'){assert(!old.purgePendingAt,'A permanent deletion was started; this record cannot be restored.',409);const job={...old,version:old.version+1,updatedAt:now(),deletedAt:'',deletedBy:'',timeline:[...(old.timeline||[]),activity(user.email,'restore','Lead restored from Trash.')]};await writeJson(jobPath(job.id),job,record.etag);await touchJobs('restore');return ok(res,{id:job.id,job:publicJob(job)});}
   assert(input.confirmText==='DELETE','Type DELETE to confirm permanent deletion.',400);await rate('purge-lead:'+user.email,6,3600000);let job=old;if(!old.purgePendingAt){job={...old,version:old.version+1,updatedAt:now(),purgePendingAt:now(),purgeBy:user.email};await writeJson(jobPath(job.id),job,record.etag);}const paths=new Set();for(const file of [...(job.attachments||[]),...(job.media||[])])if(Number.isInteger(file.index)&&file.type)paths.add(mediaPath(job.id,file.index,file.type));for(const path of paths)await remove(path);await remove(jobPath(job.id));if(job.reference)await releaseReference(job.reference,job.id);await touchJobs('purge');return ok(res,{id:job.id,deleted:true,mediaRemoved:paths.size});

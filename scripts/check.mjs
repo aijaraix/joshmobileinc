@@ -1,5 +1,6 @@
-import {readFileSync,existsSync,statSync} from 'node:fs';
+import {readFileSync,existsSync,statSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {assertGeneratedJavaScript,assertKnownRootFiles} from './build-integrity.mjs';
 const html=readFileSync('public/index.html','utf8');
 for(const match of html.matchAll(/(?:src|href)="(\/(?:assets\/[^"#]+|styles\.css|app\.js))"/g))assert(existsSync('public'+match[1]),`Missing ${match[1]}`);
 for(const key of ['og:title','og:description','og:image','twitter:card','geo.region'])assert(html.includes(`="${key}"`),`Missing ${key}`);
@@ -11,6 +12,8 @@ assert(!html.includes('chatgpt.site'));
 assert(!readFileSync('vercel.json','utf8').includes('rewrites'));
 assert(!html.includes('localStorage'));
 JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+assertKnownRootFiles(readdirSync('.',{withFileTypes:true}));
+for(const path of ['public/photo-upload.js','public/owner/photo-heic-decoder.js','public/upload.js','public/owner/photo-heic-worker.js']){assert(existsSync(path),`Missing generated bundle ${path}`);assertGeneratedJavaScript(path);}
 for(const path of ['public/work.html','public/work.js','public/work.css','public/recent-work.js','public/photo-upload-client.js','public/owner/photos.js','api/photo-upload.mjs','api/photo-image.mjs','api/work.mjs','api/work-image.mjs','api/work-sitemap.mjs','lib/photo-library.mjs','docs/work-orders/photo-library.md'])assert(existsSync(path),`Missing photo library file ${path}`);
 const workHtml=readFileSync('public/work.html','utf8'),photoOwnerHtml=readFileSync('public/owner/index.html','utf8');
 assert(workHtml.includes('/work.js')&&workHtml.includes('work-gallery')&&readFileSync('public/work.js','utf8').includes('/api/work'));
@@ -22,8 +25,8 @@ assert(workJs.includes('href="/#book"')&&html.includes('id="book"')&&html.includ
 assert(recentWork.includes('recent-work-empty')&&workCss.includes('@media(max-width:600px)')&&workCss.includes('@media(max-width:760px)'));
 assert(readFileSync('api/work-image.mjs','utf8').includes("setHeader('X-Robots-Tag','noindex, nofollow')"));
 const photoUpload=readFileSync('api/photo-upload.mjs','utf8'),ownerWorker=readFileSync('public/owner/service-worker.js','utf8');
-assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('ownerEmail()'));
-assert(ownerWorker.includes("const CACHE='jm-owner-shell-v6'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/photo-upload-client.js'));
+assert(photoUpload.includes('photoUploadCallbackUrl(req)')&&photoUpload.includes('canUseOwnerWorkspace(auth)'));
+assert(ownerWorker.includes("const CACHE='jm-owner-shell-v11'")&&ownerWorker.includes('/owner/photos.js')&&ownerWorker.includes('/owner/photo-heic-worker.js')&&ownerWorker.includes('/photo-upload-client.js'));
 assert(readFileSync('public/robots.txt','utf8').includes('/api/work-sitemap'));
 const ownerHtml=readFileSync('public/owner/index.html','utf8');
 const ownerManifest=JSON.parse(readFileSync('public/owner/manifest.webmanifest','utf8'));
@@ -46,7 +49,8 @@ for(const icon of ownerManifest.icons.filter(item=>item.type==='image/png')){
 assert(readFileSync('public/owner/service-worker.js','utf8').includes("url.pathname.startsWith('/api/')"));
 assert(existsSync('public/owner/crm-model.mjs'));
 for(const id of ['crm-nav','overview-view','records-view','availability-view','settings-view','customer-history-list','whatsapp-customer','back-to-list'])assert(ownerHtml.includes('id="'+id+'"'),'Missing owner CRM module '+id);
-for(const label of ['Overview','New Requests','Appointments','Customers','Jobs','Messages & Follow-ups','Availability','Settings','Parts & Suppliers'])assert(ownerHtml.includes(label),'Missing owner CRM navigation '+label);
+for(const label of ['Overview','New Requests','Appointments','Customers','Jobs','Messages & Follow-ups','Availability','Settings','Parts & Suppliers','Photos','Parts quotes','Open Photos','＋ Parts quote'])assert(ownerHtml.includes(label),'Missing owner CRM navigation/action '+label);
+assert(ownerHtml.includes('id="overview-photos-action"')&&ownerHtml.includes('id="overview-parts-action"'));
 assert(ownerHtml.includes('type="module" src="/owner/dashboard.js"'));
 const css=readFileSync('public/styles.css','utf8');
 assert(css.includes('font-family:Arial,Helvetica,sans-serif'));

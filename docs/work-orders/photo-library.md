@@ -14,7 +14,7 @@ The app already uses Vercel Blob for private job media and private JSON CRM reco
 
 No SQL database or schema migration is needed. Existing job records and uploads are unchanged. A public image response is available only while the photo belongs to a published post; draft photos are served only by the signed-in owner's dashboard route. The public post projection deliberately removes job IDs, customer IDs, account details, and owner metadata.
 
-All dashboard photo and post writes require the Josh owner account. Blob upload permission is short lived and bound to one private image path and exact upload size. Uploads accept JPEG, PNG, or WebP originals up to 12 MB; the browser decodes/re-encodes each as JPEG at up to 2048 px and quality 0.82, removing EXIF metadata. Compressed JPEGs are capped at 3 MB and batches at 20 photos.
+All dashboard photo and post writes require the Josh owner account. Blob upload permission is short lived and bound to one private image path and exact upload size. Uploads accept JPEG, PNG, WebP, HEIC, or HEIF originals up to 50 MB; the browser converts HEIC/HEIF and decodes/re-encodes each as JPEG at up to 2048 px and quality 0.82, removing EXIF metadata. Compressed JPEGs are capped at 3 MB and batches at 20 photos.
 
 ## Public experience
 
