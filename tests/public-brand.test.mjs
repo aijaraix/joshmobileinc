@@ -6,9 +6,10 @@ const html=readFileSync('public/index.html','utf8');
 const beforeFooter=html.split('<footer class="site-footer">')[0];
 test('primary public calls to action request service, not a phone call',()=>{
  assert(!beforeFooter.includes('href="tel:'));
- assert(!html.includes('Call Josh'));
  assert.match(html, /Start a service request/);
- assert.match(html.split('<div class="mobile-bottom-bar">')[1], /href="#book"/);
+ const mobileActions=html.split('<div class="mobile-bottom-bar">')[1];
+ assert.match(mobileActions, /href="tel:\+16467967322">Call Josh/);
+ assert.match(mobileActions, /href="#book"/);
  assert(html.includes('tel:+16467967322'));
 });
 test('approved exterior hero and genuine cabin-filter service photograph are distinct',()=>{

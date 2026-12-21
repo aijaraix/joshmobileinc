@@ -7,11 +7,38 @@ for(const key of ['og:title','og:description','og:image','twitter:card','geo.reg
 assert(html.includes('/assets/josh-mobile-share-blue-v3.jpg'));
 assert.equal(readFileSync('lib/request.mjs','utf8'),readFileSync('public/request.mjs','utf8'));
 assert(statSync('public/assets/josh-mobile-share-blue-v3.jpg').size<300000);
-for(const name of ['Brake pads','Suspension','Spark plugs','Engine air filters','Cabin air filters','Vehicle inspections','Not sure / something else'])assert(html.includes(name));
+for(const name of ['Brake pads','Battery, alternator','Mobile diagnostics','Suspension','Spark plugs','Engine air filters','Cabin air filters','Vehicle inspections','Not sure / something else'])assert(html.includes(name));
 assert(!html.includes('chatgpt.site'));
 assert(!readFileSync('vercel.json','utf8').includes('rewrites'));
 assert(!html.includes('localStorage'));
-JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+const homeSchema=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+const homeBusiness=homeSchema['@graph'].find(node=>node['@type']==='AutoRepair');
+assert.equal(homeBusiness.name,'Josh Mobile Inc.');
+assert.equal(homeBusiness.telephone,'+1-646-796-7322');
+assert.equal(homeBusiness.email,'joshmobileinc@gmail.com');
+assert(homeBusiness.areaServed.some(area=>area.name==='Coral Springs, Florida'));
+assert.equal(homeBusiness.hasOfferCatalog.itemListElement.length,8);
+for(const fabricated of ['address','openingHours','aggregateRating','review'])assert(!Object.hasOwn(homeBusiness,fabricated),`Unverified schema property ${fabricated}`);
+const seoRoutes=['/areas','/areas/coral-springs','/services/mobile-brake-repair','/services/battery-alternator-starter','/services/mobile-diagnostics','/services/spark-plug-replacement','/services/suspension','/services/engine-air-filter','/services/cabin-air-filter','/services/vehicle-inspections'];
+const sitemap=readFileSync('public/sitemap.xml','utf8');
+assert(existsSync('public/seo-pages.css'));
+for(const route of seoRoutes){
+ const file=route==='/areas'?'public/areas/index.html':'public'+route+'.html';
+ assert(existsSync(file),`Missing local SEO page ${file}`);
+ const page=readFileSync(file,'utf8');
+ assert.equal((page.match(/<h1(?:\s|>)/g)||[]).length,1,`Expected one H1 on ${route}`);
+ assert(page.includes(`<link rel="canonical" href="https://joshmobileinc.com${route}">`),`Bad canonical on ${route}`);
+ assert(page.includes('href="tel:+16467967322"')&&page.includes('href="/#book"'),`Missing call or booking CTA on ${route}`);
+ const schema=JSON.parse(page.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+ const graph=schema['@graph'];
+ const business=graph.find(node=>node['@type']==='AutoRepair');
+ assert.equal(business?.name,'Josh Mobile Inc.');
+ assert.equal(business?.telephone,'+1-646-796-7322');
+ assert.equal(business?.email,'joshmobileinc@gmail.com');
+ for(const fabricated of ['address','openingHours','aggregateRating','review'])assert(!Object.hasOwn(business,fabricated),`Unverified ${fabricated} on ${route}`);
+ assert(sitemap.includes(`<loc>https://joshmobileinc.com${route}</loc>`),`Missing sitemap route ${route}`);
+}
+for(const privateRoute of ['/owner','/quote','/404'])assert(!sitemap.includes(`<loc>https://joshmobileinc.com${privateRoute}`),`Private route in sitemap: ${privateRoute}`);
 assertKnownRootFiles(readdirSync('.',{withFileTypes:true}));
 for(const path of ['public/photo-upload.js','public/owner/photo-heic-decoder.js','public/upload.js','public/owner/photo-heic-worker.js']){assert(existsSync(path),`Missing generated bundle ${path}`);assertGeneratedJavaScript(path);}
 for(const path of ['public/work.html','public/work.js','public/work.css','public/recent-work.js','public/photo-upload-client.js','public/owner/photos.js','api/photo-upload.mjs','api/photo-image.mjs','api/work.mjs','api/work-image.mjs','api/work-sitemap.mjs','lib/photo-library.mjs','docs/work-orders/photo-library.md'])assert(existsSync(path),`Missing photo library file ${path}`);
@@ -57,4 +84,4 @@ assert(css.includes('font-family:Arial,Helvetica,sans-serif'));
 assert(html.includes('name="theme-color" content="#0a3266"'));
 assert(html.includes('/assets/josh-mobile-touch-icon-blue-v4.png'));
 for(const legacy of ['#dbf479','#538718','#d0eb65','#839671','#33462c','#4a5c39','#edf2e9','#f0f3e8','--forest','--lime'])assert(!css.toLowerCase().includes(legacy.toLowerCase()),`Legacy palette value ${legacy}`);
-console.log('Build checks passed: local assets, six services plus fallback, social metadata, JSON-LD, direct hosting.');
+console.log('Build checks passed: local assets, eight services plus fallback, local SEO metadata/schema, generated pages and direct hosting.');
