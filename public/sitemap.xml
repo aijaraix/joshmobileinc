@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://joshmobileinc.com/</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/work</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/brakes</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/suspension</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/spark-plugs-ignition</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/engine-air-filters</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/cabin-air-filters</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/services/vehicle-inspections</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/areas</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/areas/coral-springs</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://joshmobileinc.com/privacy</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://joshmobileinc.com/</loc></url>
+  <url><loc>https://joshmobileinc.com/work</loc></url>
+  <url><loc>https://joshmobileinc.com/privacy</loc></url>
+  <url><loc>https://joshmobileinc.com/areas</loc></url>
+  <url><loc>https://joshmobileinc.com/areas/coral-springs</loc></url>
+  <url><loc>https://joshmobileinc.com/services/mobile-brake-repair</loc></url>
+  <url><loc>https://joshmobileinc.com/services/battery-alternator-starter</loc></url>
+  <url><loc>https://joshmobileinc.com/services/mobile-diagnostics</loc></url>
+  <url><loc>https://joshmobileinc.com/services/spark-plug-replacement</loc></url>
+  <url><loc>https://joshmobileinc.com/services/suspension</loc></url>
+  <url><loc>https://joshmobileinc.com/services/engine-air-filter</loc></url>
+  <url><loc>https://joshmobileinc.com/services/cabin-air-filter</loc></url>
+  <url><loc>https://joshmobileinc.com/services/vehicle-inspections</loc></url>
 </urlset>

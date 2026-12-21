@@ -43,11 +43,10 @@ Include the service address and a preferred date. Josh reviews the information a
 
 Ask whether the proposed work is for pads, rotors, or both, and what vehicle information was used to select the parts. Ask what the mobile visit can check at the agreed location and what remains outside that scope. If a symptom suggests a different concern, ask what next step is appropriate before approving work.
 
-If you would like Josh to review a brake request, visit the [brake pads and rotors service page](/services/brakes) and [start a service request](/#book). A clear description helps begin the conversation; Josh confirms the actual work with you first.
+If you would like Josh to review a brake request, visit the [brake pads and rotors service page](/services/mobile-brake-repair) and [start a service request](/#book). A clear description helps begin the conversation; Josh confirms the actual work with you first.
 
 ## What not to do while you are waiting
 
 Do not treat a quiet interval as proof that the issue is gone. A noise that comes and goes can still deserve review. Do not apply sprays or lubricants to a brake assembly, and do not remove a wheel or touch the parts to investigate unless you are qualified and have the proper equipment. Those actions can introduce a hazard or change the condition before a mechanic reviews it.
 
 If the vehicle is parked, leave it parked if you are unsure about the brakes. Tell Josh whether it can be moved and whether you need another arrangement. This helps decide whether a mobile appointment is appropriate or whether a different type of help should come first. The priority is a safe next step, not making the symptom happen again.
-

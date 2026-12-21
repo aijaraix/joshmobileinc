@@ -43,11 +43,10 @@ Give the exact service address and say whether there is a safe place to access t
 
 The clearest request separates observations from conclusions: “There is a grinding sound when I brake” is more useful than “I need rotors” when no one has confirmed the cause. Explain what you felt, when it happens, and what vehicle you have. Josh can then discuss the right scope and parts for that specific request.
 
-Read the [brake pads and rotors service details](/services/brakes), then [send a service request](/#book) if you would like Josh to review it. The request starts a conversation; it does not reserve a slot or authorize replacement.
+Read the [brake pads and rotors service details](/services/mobile-brake-repair), then [send a service request](/#book) if you would like Josh to review it. The request starts a conversation; it does not reserve a slot or authorize replacement.
 
 ## Parts fitment is not a small detail
 
 Brake components are vehicle-specific. The model year, trim or engine configuration, and VIN can help identify the right parts, but the request still needs review. If you already have parts, send the part information before the appointment rather than assuming it matches. Josh can confirm whether the parts and work fit the request before you make a plan.
 
 A quote is clearer when it names the proposed work. Ask whether the estimate covers pads, rotors, or both and whether any other work is included. If a detail is still unknown, it should be discussed instead of treated as a settled fact. You can decide whether to proceed after the scope and price are clear.
-

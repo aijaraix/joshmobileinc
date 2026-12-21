@@ -35,7 +35,7 @@ test('static and generated images keep alternative text and dimensions',async()=
    assert.match(tag,/\bheight="\d+"/,'Image has no height in '+file);
   }
  }
- const serviceWork=await readFile('public/service-work.js','utf8');
- assert(serviceWork.includes('alt="')&&serviceWork.includes('caption'));
- assert(serviceWork.includes('width="1200" height="900"'));
+ const recentWork=await readFile('public/recent-work.js','utf8'),work=await readFile('public/work.js','utf8');
+ assert(recentWork.includes('caption||post.title')&&recentWork.includes('width="1200" height="900"'));
+ assert(work.includes('caption||post.title')&&work.includes('width="1200" height="900"'));
 });

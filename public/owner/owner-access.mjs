@@ -3,9 +3,10 @@
 export const OWNER_EMAIL='joshmobileinc@gmail.com';
 
 export const isOwnerEmail=email=>String(email||'').trim().toLowerCase()===OWNER_EMAIL;
+export const hasOwnerWorkspace=(email,role='')=>isOwnerEmail(email)||role==='developer';
 
-export function trashUiVisibility(email,job={}){
- const owner=isOwnerEmail(email),websiteRequest=job?.source!=='manual';
+export function trashUiVisibility(email,job={},role=''){
+ const owner=hasOwnerWorkspace(email,role),websiteRequest=job?.source!=='manual';
  return {
   showTrash:owner,
   showDelete:owner&&!job?.deletedAt&&websiteRequest&&['requested','cancelled'].includes(job?.status),

@@ -50,4 +50,3 @@ See the [service areas and service list](/areas), read the [general visual check
 A suitable service location needs more than an address on a map. Josh may need to know where the vehicle is parked, whether the owner or property manager allows work there, and whether the requested job has safe access. A shared or restricted space can have rules that affect a visit. Do not send a vehicle onto private property without permission.
 
 If the parking plan changes, tell Josh before the appointment. If another vehicle, gate, or access instruction could affect the work area, mention it while arranging the visit. This does not mean every request requires a special setup; it means that the location should be understood before anyone commits to a time. Ask what to prepare for the particular job rather than assuming that tools, parts, or vehicle access will be the same for every service.
-

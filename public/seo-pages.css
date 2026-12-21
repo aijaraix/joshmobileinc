@@ -8,7 +8,7 @@
 .seo-footer-list{font-size:12px}
 .seo-footer-list strong{display:block;margin-bottom:5px;color:#fff}
 .seo-footer-list a{line-height:1.45}
-.seo-breadcrumb{display:flex;align-items:center;gap:10px;padding-top:23px;padding-bottom:0;color:#63809c;font-size:13px}
+.seo-breadcrumb{display:flex;align-items:center;gap:10px;padding-top:23px;padding-bottom:0;color:#526f8b;font-size:13px}
 .seo-breadcrumb a{color:#1763a8;text-decoration:none;font-weight:700}
 .seo-hero{position:relative;overflow:hidden;padding-top:42px;padding-bottom:78px;background:radial-gradient(ellipse at 82% 15%,#e7f4ff 0,transparent 40%),linear-gradient(180deg,#f7fbff 0%,#fff 88%)}
 .seo-hero::before{content:"";position:absolute;width:300px;height:300px;border:1px solid #d8eafa;border-radius:50%;right:-145px;top:58px;box-shadow:0 0 0 28px #ffffff80,0 0 0 58px #eaf5ff70}
@@ -24,7 +24,7 @@
 .seo-appointment-note{max-width:550px;margin:19px 0 0;color:#617b94;font-size:13px;line-height:1.7}
 .seo-hero-photo{position:relative;margin:0;padding:12px;border:1px solid #d8e9f7;border-radius:25px;background:#fff;box-shadow:0 25px 65px #0a32661a;transform:rotate(1deg)}
 .seo-hero-photo img{width:100%;aspect-ratio:4/4.5;object-fit:cover;border-radius:17px}
-.seo-hero-photo figcaption{padding:12px 8px 2px;color:#7088a0;font-size:12px}
+.seo-hero-photo figcaption{padding:12px 8px 2px;color:#526f88;font-size:12px}
 .seo-content-section{padding-top:81px;padding-bottom:81px}
 .seo-page .section-heading{align-items:end}
 .seo-page .section-heading h2,.seo-faq-layout h2{position:relative;margin:0;font-size:clamp(35px,4.1vw,54px);line-height:1.06;letter-spacing:-.05em}
@@ -67,10 +67,14 @@
 .seo-related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:28px 0 34px}
 .seo-related-card,.seo-link-card{display:flex;flex-direction:column;gap:9px;min-height:142px;padding:22px;border:1px solid #d6e6f3;border-radius:15px;background:white;text-decoration:none;box-shadow:0 8px 25px #0a32660a;transition:transform .25s ease,box-shadow .25s ease}
 .seo-related-card strong,.seo-link-card strong{font-size:17px}
-.seo-related-card>span:last-child,.seo-link-card>span:last-child{color:#66809a;font-size:13px}
+.seo-related-card>span:last-child,.seo-link-card>span:last-child{color:#526f89;font-size:13px}
 .seo-related-icon{width:35px;height:35px;color:#2477b9}
 .seo-related-icon svg{width:100%;height:100%}
-.seo-card-kicker{color:#327db6;font-size:10px;letter-spacing:.1em;font-weight:800}
+.seo-card-kicker{color:#21699f;font-size:10px;letter-spacing:.1em;font-weight:800}
+.seo-nearby-card p{margin:0;color:#58738d;font-size:13px;line-height:1.65}
+.service-info-link{margin-top:auto;border-bottom:0;color:#0a4b8d}
+.service-info-link+.service-link{padding-top:9px}
+.seo-mobile-actions{display:none}
 .seo-area-callout{display:flex;align-items:center;justify-content:space-between;gap:25px;padding:29px 34px;border-radius:18px;background:linear-gradient(110deg,#0a3266,#144c83);color:white}
 .seo-area-callout h3{margin:0 0 7px;font-size:24px}
 .seo-area-callout p:not(.eyebrow){max-width:650px;margin:0;color:#deedfa;line-height:1.7;font-size:14px}
@@ -102,5 +106,5 @@
 @keyframes seo-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
 @keyframes seo-underline{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media(max-width:900px){.seo-footer .footer-top{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.seo-hero-grid{gap:36px;grid-template-columns:1fr 1fr}.seo-page h1{font-size:clamp(42px,6vw,58px)}.seo-detail-grid{grid-template-columns:1fr 1fr}.seo-detail-card:last-child{grid-column:span 2}.seo-area-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.seo-footer .footer-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:21px}.seo-footer .footer-brand,.seo-footer .footer-top>div:nth-child(2),.seo-footer .footer-top>div:nth-child(3){grid-column:span 2}.seo-breadcrumb{padding-top:17px;font-size:12px}.seo-hero{padding-top:30px;padding-bottom:53px}.seo-hero-grid,.seo-hub-grid{grid-template-columns:1fr;gap:29px}.seo-hero-copy{order:0}.seo-hero-photo{order:1;max-width:100%;transform:none;padding:8px;border-radius:20px}.seo-hero-photo img{aspect-ratio:1.12;max-height:390px}.seo-page h1{font-size:clamp(43px,12vw,58px)}.seo-lead{font-size:16px;line-height:1.7}.seo-detail-grid,.seo-review-list,.seo-work-grid,.seo-related-grid{grid-template-columns:1fr}.seo-detail-card,.seo-detail-card:last-child{grid-column:auto;min-height:0;padding:24px}.seo-content-section,.seo-reviews,.seo-work-section,.seo-related-section{padding:54px 0}.seo-page .section-heading{display:block}.seo-page .heading-intro{margin-top:15px}.seo-faq-section{padding:56px 0}.seo-faq-layout,.seo-area-focus{grid-template-columns:1fr;gap:26px}.seo-faq-list{margin-top:9px}.seo-page .section-heading h2,.seo-faq-layout h2{font-size:40px}.seo-area-callout{align-items:flex-start;flex-direction:column;padding:26px 23px}.seo-area-callout .button{width:100%}.seo-area-hero{padding-top:28px;padding-bottom:48px}.seo-area-content{padding:49px 0}.seo-area-list{grid-template-columns:1fr}.seo-hub-hero{padding:47px 0 38px}.seo-hub-art{min-height:220px!important}.seo-hub-art span{font-size:54px}.seo-hub-cities{padding:47px 0}.seo-review-empty{padding:28px 24px 28px 82px}.seo-review-mark{left:19px;font-size:78px}.seo-page .button-row{align-items:stretch}.seo-page .button-row .button{flex:1}.seo-footer .footer-bottom{align-items:flex-start;flex-direction:column}.seo-footer .footer-bottom>div{flex-wrap:wrap}.seo-related-card{min-height:130px}}
+@media(max-width:700px){.seo-footer .footer-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:21px}.seo-footer .footer-brand,.seo-footer .footer-top>div:nth-child(2),.seo-footer .footer-top>div:nth-child(3){grid-column:span 2}.seo-breadcrumb{padding-top:17px;font-size:12px}.seo-hero{padding-top:30px;padding-bottom:53px}.seo-hero-grid,.seo-hub-grid{grid-template-columns:1fr;gap:29px}.seo-hero-copy{order:0}.seo-hero-photo{order:1;max-width:100%;transform:none;padding:8px;border-radius:20px}.seo-hero-photo img{aspect-ratio:1.12;max-height:390px}.seo-page h1{font-size:clamp(43px,12vw,58px)}.seo-lead{font-size:16px;line-height:1.7}.seo-detail-grid,.seo-review-list,.seo-work-grid,.seo-related-grid{grid-template-columns:1fr}.seo-detail-card,.seo-detail-card:last-child{grid-column:auto;min-height:0;padding:24px}.seo-content-section,.seo-reviews,.seo-work-section,.seo-related-section{padding:54px 0}.seo-page .section-heading{display:block}.seo-page .heading-intro{margin-top:15px}.seo-faq-section{padding:56px 0}.seo-faq-layout,.seo-area-focus{grid-template-columns:1fr;gap:26px}.seo-faq-list{margin-top:9px}.seo-page .section-heading h2,.seo-faq-layout h2{font-size:40px}.seo-area-callout{align-items:flex-start;flex-direction:column;padding:26px 23px}.seo-area-callout .button{width:100%}.seo-area-hero{padding-top:28px;padding-bottom:48px}.seo-area-content{padding:49px 0}.seo-area-list{grid-template-columns:1fr}.seo-hub-hero{padding:47px 0 38px}.seo-hub-art{min-height:220px!important}.seo-hub-art span{font-size:54px}.seo-hub-cities{padding:47px 0}.seo-review-empty{padding:28px 24px 28px 82px}.seo-review-mark{left:19px;font-size:78px}.seo-page .button-row{align-items:stretch}.seo-page .button-row .button{flex:1}.seo-footer .footer-bottom{align-items:flex-start;flex-direction:column}.seo-footer .footer-bottom>div{flex-wrap:wrap}.seo-related-card{min-height:130px}.seo-mobile-actions{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:1fr 1.35fr;gap:8px;padding:9px 12px calc(9px + env(safe-area-inset-bottom));border-top:1px solid #d6e7f5;background:#fffffff2;backdrop-filter:blur(10px);box-shadow:0 -8px 26px #0a32661a}.seo-mobile-actions a{display:grid;place-items:center;min-height:48px;border:1px solid #0a3266;border-radius:8px;color:#0a3266;font-size:13px;font-weight:800;text-decoration:none}.seo-mobile-actions a:last-child{background:#0a3266;color:#fff}.seo-page .site-footer{padding-bottom:116px}}
 @media(prefers-reduced-motion:reduce){.seo-page *, .seo-home *, .seo-page *::before, .seo-home *::before{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.seo-reveal{opacity:1}}

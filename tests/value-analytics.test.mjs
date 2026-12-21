@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {aggregateValue,addDailyEvent,emptyDaily,normalizeTrackEvent} from '../lib/value-analytics.mjs';
 import {memoryStore} from './memory-store.mjs';
-import {useTestStore,writeJson,accountPath} from '../lib/private-store.mjs';
+import {useTestStore,writeJson,accountPath,relativePath} from '../lib/private-store.mjs';
 import {digest,sign} from '../lib/auth.mjs';
 import admin from '../api/admin.mjs';
 import track from '../api/track.mjs';
@@ -30,7 +30,7 @@ test('public collector rate-limits, drops bots and stores only daily counters',a
  const store=memoryStore();useTestStore(store);const body={event:'page_view',path:'/work'};assert.deepEqual(normalizeTrackEvent(body),{event:'page_view',path:'work'});assert.equal(normalizeTrackEvent({...body,name:'customer'}),null);assert.deepEqual(addDailyEvent(emptyDaily(),'page_view','work').page_views,{home:0,work:1,other:0});
  assert.equal((await call(track,'',body,'','POST','Googlebot/2.0')).status,204);assert.equal(store.data.size,0);
  for(let i=0;i<90;i++)assert.equal((await call(track,'',body,'','POST')).status,204);assert.equal((await call(track,'',body,'','POST')).status,429);
- const daily=store.data.get([...store.data.keys()].find(key=>key.startsWith('analytics/'))).bytes.toString();assert.match(daily,/"page_view":90/);assert.match(daily,/"work":90/);assert.doesNotMatch(daily,/name|phone|email|VIN|address|198\.51\.100\.19/i);
+ const dailyEntry=[...store.data.entries()].find(([key])=>relativePath(key).startsWith('analytics/'));assert.ok(dailyEntry,'daily analytics counters are stored');const daily=dailyEntry[1].bytes.toString();assert.match(daily,/"page_view":90/);assert.match(daily,/"work":90/);assert.doesNotMatch(daily,/name|phone|email|VIN|address|198\.51\.100\.19/i);
  assert.equal((await call(track,'',{...body,phone:'2025550101'},'','POST')).status,400);
 });
 

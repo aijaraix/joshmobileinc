@@ -43,7 +43,7 @@ Provide the exact service address and preferred date. Josh reviews the informati
 
 You can ask which component is being replaced, how fitment was confirmed, and whether the request is for routine maintenance or an existing concern. Ask what the visit can cover and what would need a separate assessment. If the described symptom points beyond spark plugs or coils, discuss that before buying parts.
 
-Learn about [spark plug and ignition coil service](/services/spark-plugs-ignition) and [send a service request](/#book). Josh confirms the work and vehicle details directly with you.
+Learn about [spark plug and ignition coil service](/services/spark-plug-replacement) and [send a service request](/#book). Josh confirms the work and vehicle details directly with you.
 
 ## If the engine behavior changes while you wait
 
@@ -52,4 +52,3 @@ Do not keep driving a vehicle that is running so poorly that it feels unsafe or 
 Avoid disconnecting parts or clearing a warning simply to see if it returns. That can remove useful context and does not identify the underlying cause. If you have a note or report from a technician, share it; if you do not, say that plainly. Josh can then clarify whether a spark plug or ignition coil replacement is the request or whether another kind of assessment needs to be discussed first.
 
 Before confirming a mobile appointment, ask what information Josh still needs and what the visit will cover. If the answer depends on a scan, inspection, or test that is not part of the service, keep that boundary clear. A part replacement should not be presented as a guaranteed cure for a symptom without a confirmed basis.
-
