@@ -191,7 +191,9 @@
 <a id="whatsapp-customer" class="outline" href="#" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>
 <a id="call-customer" class="outline" href="#">Call</a>
 <a id="map-customer" class="outline" href="#" target="_blank" rel="noopener noreferrer">Directions ↗</a>
-<a id="calendar-job" class="outline" href="#">Add to calendar</a>
+<button id="calendar-job" class="primary one-tap-action" type="button">Add to Calendar</button>
+<a id="google-calendar-job" class="outline google-calendar-link" href="#" target="_blank" rel="noopener noreferrer">Google Calendar ↗</a>
+<button id="contact-job" class="outline one-tap-action" type="button">Add to Contacts</button>
 </div>
 </div>
 <div class="detail-block">
@@ -237,7 +239,7 @@
 <section id="customer-profile-block" class="detail-block customer-profile-block" hidden>
 <div class="section-actions">
 <div><h3>Customer profile &amp; vehicles</h3><p id="customer-profile-summary" class="subtle"></p></div>
-<div class="inline-actions"><button id="edit-customer-profile" class="outline" type="button">Edit customer</button><button id="add-vehicle-btn" class="outline" type="button">＋ Vehicle</button></div>
+<div class="inline-actions"><button id="customer-profile-contact" class="primary one-tap-action" type="button">Add to Contacts</button><button id="edit-customer-profile" class="outline" type="button">Edit customer</button><button id="add-vehicle-btn" class="outline" type="button">＋ Vehicle</button></div>
 </div>
 <p id="customer-preferences" class="subtle"></p>
 <div id="customer-vehicles" class="vehicle-list" aria-live="polite"></div>
@@ -350,6 +352,10 @@
 <button class="primary" id="save-job" type="submit">Save job details</button>
 <p class="message" id="save-message" role="status">
 </p>
+<aside id="post-save-actions" class="post-save-actions" aria-label="Saved appointment shortcuts" hidden>
+<strong>Saved — add this appointment to your phone</strong>
+<div><button id="post-save-calendar" class="primary one-tap-action" type="button">Add to Calendar</button><a id="post-save-google-calendar" class="outline google-calendar-link" href="#" target="_blank" rel="noopener noreferrer">Google Calendar ↗</a><button id="post-save-contact" class="outline one-tap-action" type="button">Add to Contacts</button></div>
+</aside>
 </div>
 </form>
 <section class="detail-block supplier-launchpad">
@@ -670,7 +676,7 @@
 <form id="customer-form"><div class="modal-head"><h2 id="customer-dialog-title">Add customer</h2><button type="button" class="icon-button" id="close-customer-dialog" aria-label="Close">×</button></div>
 <p class="subtle">Save a customer even when there is no website request or appointment yet. Exact phone/email matching prevents accidental duplicates.</p>
 <div class="form-grid"><label>Customer name<input id="customer-name" maxlength="90" required></label><label>Phone <small>(or email)</small><input id="customer-phone" type="tel" maxlength="30"></label><label class="wide">Email <small>(or phone)</small><input id="customer-email" type="email" maxlength="160"></label><label class="wide">Default address<input id="customer-address" maxlength="240"></label><label>City / ZIP<input id="customer-city" maxlength="100"></label><label>Customer status<select id="customer-status"><option value="active">Active</option><option value="archived">Archived</option></select></label><label class="wide">Private internal notes<textarea id="customer-notes" rows="3" maxlength="6000"></textarea></label><label class="wide">Preferences<textarea id="customer-preferences-input" rows="2" maxlength="2000" placeholder="Preferred visit days, gate details, etc."></textarea></label><label class="wide">Communication instructions<textarea id="customer-communication" rows="2" maxlength="2000" placeholder="Call before arrival, text only, language preference…"></textarea></label></div>
-<div class="inline-actions"><button class="primary" type="submit">Save customer</button><button id="archive-customer-btn" class="outline destructive" type="button" hidden>Archive customer</button></div><p id="customer-form-message" class="message" role="status"></p></form>
+<div class="inline-actions"><button class="primary" type="submit">Save customer</button><button id="dialog-add-contact" class="outline one-tap-action" type="button" hidden>Add to Contacts</button><button id="archive-customer-btn" class="outline destructive" type="button" hidden>Archive customer</button></div><p id="customer-form-message" class="message" role="status"></p></form>
 </dialog>
 <dialog id="vehicle-dialog" aria-labelledby="vehicle-dialog-title">
 <form id="vehicle-form"><div class="modal-head"><h2 id="vehicle-dialog-title">Add vehicle</h2><button type="button" class="icon-button" id="close-vehicle-dialog" aria-label="Close">×</button></div>
