@@ -180,3 +180,22 @@ button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulati
 }
 .photo-upload-card #photo-upload-status{color:#315e89}.photo-upload-card #photo-upload-status.is-error{color:#9c342c}
 .photo-upload-retry{margin:0 8px 8px 0;min-height:44px}
+
+/* One-tap native calendar and contact exports. */
+.one-tap-action,.google-calendar-link{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:11px 15px;text-align:center;line-height:1.25}
+.google-calendar-link{min-height:44px;padding:9px 12px;background:#fff;font-size:12px}
+.job-actions button,.job-actions a{font-size:13px}
+.record-export-actions{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:11px 14px 14px;border-top:1px solid #edf2f8;background:#f8fbff}
+.record-export-actions .one-tap-action,.record-export-actions .google-calendar-link{width:100%;white-space:normal}
+.post-save-actions{margin:13px 0 0;padding:14px;border:1px solid #a8cceb;border-left:5px solid #1469bc;border-radius:12px;background:#f1f8ff;color:#173f70}
+.post-save-actions>strong{display:block;margin-bottom:10px;font-size:14px}
+.post-save-actions>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.post-save-actions .one-tap-action,.post-save-actions .google-calendar-link{width:100%;white-space:normal}
+@media(max-width:650px){
+ .job-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .job-actions .one-tap-action,.job-actions .google-calendar-link{width:100%;white-space:normal;min-height:48px}
+ .record-export-actions{padding:10px 12px 13px}
+ .record-export-actions .one-tap-action,.record-export-actions .google-calendar-link{min-height:48px}
+ .post-save-actions>div{grid-template-columns:1fr}
+ .post-save-actions .one-tap-action,.post-save-actions .google-calendar-link{min-height:48px}
+}
