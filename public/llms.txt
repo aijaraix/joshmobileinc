@@ -8,6 +8,12 @@ Appointment-only mobile mechanic serving confirmed Coral Springs requests and re
 - https://joshmobileinc.com/privacy
 - https://joshmobileinc.com/areas
 - https://joshmobileinc.com/areas/coral-springs
+- https://joshmobileinc.com/areas/parkland
+- https://joshmobileinc.com/areas/margate
+- https://joshmobileinc.com/areas/coconut-creek
+- https://joshmobileinc.com/areas/tamarac
+- https://joshmobileinc.com/areas/sunrise
+- https://joshmobileinc.com/areas/plantation
 - https://joshmobileinc.com/services/mobile-brake-repair
 - https://joshmobileinc.com/services/battery-alternator-starter
 - https://joshmobileinc.com/services/mobile-diagnostics

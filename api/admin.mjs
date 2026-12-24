@@ -23,6 +23,7 @@ import {ownerPushStatus,ownerPushRequestStatus,saveOwnerPushSubscription,removeO
 import {aggregateValue,validMonth} from '../lib/value-analytics.mjs';
 import {createQuoteToken,hashQuoteToken,publicQuoteSnapshot,squarePaymentUrl} from '../lib/customer-quotes.mjs';
 import {PHOTO_MAX_BATCH,PHOTO_MAX_ORIGINAL_BYTES,PHOTO_MAX_BYTES,allPhotos,allWorkPosts,createPendingPhoto,getPhoto,savePhoto,updatePhoto,completePhotoUpload,cancelPendingPhotoUpload,removePhoto,saveWorkPost,removeWorkPost,photoBlobPath} from '../lib/photo-library.mjs';
+import {resolveGoogleReviewUrl} from '../public/owner/review-links.mjs';
 
 const ok=(res,data={},status=200)=>res.status(status).json({ok:true,...data});
 const now=()=>new Date().toISOString();
@@ -261,6 +262,7 @@ export default async function handler(req,res){
  }
  const user=await session(req);assert(user,'Sign in to view this private workspace.',401);
  if(req.method==='GET'&&action==='session')return ok(res,{email:user.email,role:user.role});
+ if(req.method==='GET'&&action==='review-link'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{reviewUrl:resolveGoogleReviewUrl(process.env.GOOGLE_REVIEW_URL)});}
  if(req.method==='GET'&&action==='developer-access'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,await developerAccessState());}
  if(req.method==='GET'&&action==='developer-audit'){assert(user.email===ownerEmail(),'Owner access required.',403);return ok(res,{entries:await developerAuditEntries()});}
  if(req.method==='GET'&&action==='jobs'){const [jobs,marker]=await Promise.all([allJobs(),jobMarker()]);return ok(res,{jobs:jobs.map(publicJob),marker});}
