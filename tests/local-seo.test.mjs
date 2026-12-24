@@ -7,6 +7,12 @@ const pages=[
   ['/', 'public/index.html'],
   ['/areas', 'public/areas/index.html'],
   ['/areas/coral-springs', 'public/areas/coral-springs.html'],
+  ['/areas/parkland', 'public/areas/parkland.html'],
+  ['/areas/margate', 'public/areas/margate.html'],
+  ['/areas/coconut-creek', 'public/areas/coconut-creek.html'],
+  ['/areas/tamarac', 'public/areas/tamarac.html'],
+  ['/areas/sunrise', 'public/areas/sunrise.html'],
+  ['/areas/plantation', 'public/areas/plantation.html'],
   ['/services/mobile-brake-repair', 'public/services/mobile-brake-repair.html'],
   ['/services/battery-alternator-starter', 'public/services/battery-alternator-starter.html'],
   ['/services/mobile-diagnostics', 'public/services/mobile-diagnostics.html'],
@@ -55,16 +61,33 @@ test('local schema is valid, consistent and does not invent storefront facts',()
     for(const property of ['address','openingHours','aggregateRating','review'])assert(!Object.hasOwn(business,property),route+' contains unverified '+property);
     if(route.startsWith('/services/'))assert(graph.some(node=>node['@type']==='Service'),route+' has no Service node');
     if(route!=='/')assert(graph.some(node=>node['@type']==='BreadcrumbList'),route+' has no breadcrumb schema');
+    if(route!=='/'&&route!=='/areas'){
+      const faq=graph.find(node=>node['@type']==='FAQPage');
+      assert(faq&&faq.mainEntity?.length>=3,route+' has no FAQPage schema');
+      assert(faq.mainEntity.every(item=>item['@type']==='Question'&&item.acceptedAnswer?.['@type']==='Answer'),route+' has invalid FAQPage entries');
+    }
   }
 });
 
-test('service pages expose tap-to-call and booking CTAs and sitemap stays public-only',()=>{
+test('local pages expose tap-to-call and booking CTAs, social metadata and sitemap stays public-only',()=>{
   for(const [route,file] of pages.filter(([route])=>route!=='/')){
     const html=text(file);
     assert(html.includes('href="tel:+16467967322"'),route+' lacks a phone link');
     assert(html.includes('href="/#book"'),route+' lacks a booking link');
+    assert(html.includes(`property="og:url" content="${site}${route}"`),route+' has a bad OpenGraph URL');
+    assert(html.includes('meta name="robots" content="index,follow'),route+' has no indexable robots metadata');
   }
   const sitemap=text('public/sitemap.xml');
   for(const [route] of pages)assert(sitemap.includes(`<loc>${site}${route}</loc>`),'sitemap missing '+route);
   for(const route of ['/owner','/quote','/404'])assert(!sitemap.includes(`<loc>${site}${route}`),'sitemap exposed '+route);
+});
+
+test('each new service-area page links all eight services and the booking flow',()=>{
+  const areaRoutes=['/areas/parkland','/areas/margate','/areas/coconut-creek','/areas/tamarac','/areas/sunrise','/areas/plantation'];
+  const serviceRoutes=pages.filter(([route])=>route.startsWith('/services/')).map(([route])=>route);
+  for(const route of areaRoutes){
+    const html=text(`public${route}.html`);
+    for(const service of serviceRoutes)assert(html.includes(`href="${service}"`),`${route} missing ${service}`);
+    assert(html.includes('href="/#book"'),`${route} missing booking flow`);
+  }
 });

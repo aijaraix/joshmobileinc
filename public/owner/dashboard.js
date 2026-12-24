@@ -2,6 +2,7 @@ import {contactKey,groupContacts,isUpcomingAppointment,overlappingAppointments,a
 import {isOwnerEmail,trashUiVisibility} from './owner-access.mjs';
 import {catalogItemByName,catalogMargin,catalogPricingPrefill} from './catalog-pricing.mjs';
 import {buildAppointmentIcs,buildGoogleCalendarUrl,buildCustomerVcard} from './contact-export.mjs';
+import {buildReviewDeliveryLinks,resolveGoogleReviewUrl} from './review-links.mjs';
 'use strict';
 const $=id=>document.getElementById(id),msg=(id,value)=>{if($(id))$(id).textContent=value;};
 const api=async(action,method='GET',body)=>{const r=await fetch('/api/admin?action='+encodeURIComponent(action),{method,credentials:'same-origin',headers:method==='POST'?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json().catch(()=>({error:'Could not read the response.'}));if(!r.ok){if(r.status===401&&!['login','activate'].includes(action))showLogin();throw new Error(d.error||'Request failed.');}return d;};
@@ -18,7 +19,7 @@ function refreshManualOverlapWarning(){const form=$('add-job-form');let appointm
 function hideAppointmentOverlapToast(){clearTimeout(appointmentToastTimer);$('appointment-overlap-toast').hidden=true;}
 function showAppointmentOverlapToast(value){clearTimeout(appointmentToastTimer);msg('appointment-overlap-toast-message',value);$('appointment-overlap-toast').hidden=false;appointmentToastTimer=window.setTimeout(hideAppointmentOverlapToast,12000);}
 function setAppointmentSaveFeedback(value,overlap=false){msg('save-message',value);$('save-message').classList.toggle('appointment-save-warning',overlap);if(!value)hidePostSaveActions();if(overlap)showAppointmentOverlapToast(value);else hideAppointmentOverlapToast();}
-let jobs=[],customers=[],vehicles=[],partsRequests=[],serviceCatalog=[],partsSettings={},selected=null,selectedParts=null,customerQuoteLink='',editingCustomer=null,editingVehicle=null,filter='overview',section='overview',activation=null,markerRevision=0,seenRequested=new Set(),unreadNew=0,soundAllowed=false,ownerEmail='',currentRole='manager',ownerPushState=null,installPrompt=null,deleteTarget=null,undoDelete=null,undoTimer=0,appointmentToastTimer=0;
+let jobs=[],customers=[],vehicles=[],partsRequests=[],serviceCatalog=[],partsSettings={},selected=null,selectedParts=null,customerQuoteLink='',editingCustomer=null,editingVehicle=null,filter='overview',section='overview',activation=null,markerRevision=0,seenRequested=new Set(),unreadNew=0,soundAllowed=false,ownerEmail='',currentRole='manager',ownerPushState=null,installPrompt=null,deleteTarget=null,undoDelete=null,undoTimer=0,appointmentToastTimer=0,googleReviewUrl=resolveGoogleReviewUrl('');
 const params=new URLSearchParams(location.hash.slice(1)),requestedReference=params.get('request')||'',initialRecordId=params.get('record')||'';
 let pendingDeepLink=requestedReference,pendingRecordId=initialRecordId;
 const initialSection=params.get('view')||((requestedReference||initialRecordId)?'leads':'overview');if(params.has('activate')){activation={token:params.get('activate'),email:params.get('email')||''};history.replaceState(null,'',location.pathname);$('login-email').value=activation.email;$('login-email').readOnly=true;$('login-password').autocomplete='new-password';$('confirm-label').hidden=false;$('confirm-password').required=true;msg('login-title','Set up your account.');msg('login-submit','Create password & sign in');msg('login-subtitle','Choose a private password of at least 12 characters. Your activation link can be used once.');}
@@ -28,7 +29,7 @@ const isDeveloper=()=>currentRole==='developer';
 const canUseOwnerWorkspace=()=>isOwner()||isDeveloper();
 function updateOwnerOnlyUi(){const owner=isOwner(),workspace=canUseOwnerWorkspace();$('developer-banner').hidden=!isDeveloper();$('telegram-test').hidden=!workspace;$('phone-alert-settings').hidden=!workspace;$('show-deleted').hidden=!workspace;$('value-nav').hidden=!workspace;$('overview-photos-action').hidden=!workspace;$('developer-access-settings').hidden=!owner;$('developer-audit-settings').hidden=!owner;$('account-security-settings').hidden=isDeveloper();const archivedOption=$('customer-status').querySelector('option[value="archived"]');if(archivedOption)archivedOption.disabled=isDeveloper();const trashNav=document.querySelector('#crm-nav [data-section="trash"]');if(trashNav)trashNav.hidden=!workspace;const photosNav=document.querySelector('#crm-nav [data-section="photos"]');if(photosNav)photosNav.hidden=!workspace;if(!workspace)hideRequestToast();}
 function showLogin(){currentRole='manager';activation=null;closeCrmNav();hideRequestToast();hideAppointmentOverlapToast();$('developer-banner').hidden=true;$('login-email').readOnly=false;$('confirm-label').hidden=true;$('confirm-password').required=false;$('login-password').autocomplete='current-password';msg('login-title','Welcome back.');msg('login-submit','Sign in');$('login-screen').hidden=false;$('dashboard-screen').hidden=true;$('signout').hidden=true;jobs=[];selected=null;$('jobs-list').replaceChildren();$('detail-media').replaceChildren();}
-function showDashboard(email,role){ownerEmail=email;currentRole=role||(isOwnerEmail(email)?'owner':'manager');updateOwnerOnlyUi();activation=null;$('login-screen').hidden=true;$('dashboard-screen').hidden=false;$('signout').hidden=false;msg('admin-email',email);msg('today-date',new Date().toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric'})+' · Eastern time');setSection(sectionConfig[initialSection]?initialSection:'overview','replace');if(canUseOwnerWorkspace())refreshPushStatus();load();loadCrm();}
+function showDashboard(email,role){ownerEmail=email;currentRole=role||(isOwnerEmail(email)?'owner':'manager');updateOwnerOnlyUi();activation=null;$('login-screen').hidden=true;$('dashboard-screen').hidden=false;$('signout').hidden=false;msg('admin-email',email);msg('today-date',new Date().toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric'})+' · Eastern time');setSection(sectionConfig[initialSection]?initialSection:'overview','replace');if(isOwner()){loadGoogleReviewLink();}if(canUseOwnerWorkspace())refreshPushStatus();load();loadCrm();}
 const currencyInput=value=>Number.isSafeInteger(value)?(value/100).toFixed(2):'';
 const currencyDisplay=value=>Number.isSafeInteger(value)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100):'Not quoted';
 const calendarAppointment=job=>Boolean(job&&['confirmed','scheduled'].includes(job.status)&&Number.isFinite(Date.parse(job.appointmentAt||'')));
@@ -63,6 +64,16 @@ function hidePostSaveActions(){$('post-save-actions').hidden=true;}
 function showPostSaveActions(job){
  const show=calendarAppointment(job);$('post-save-actions').hidden=!show;if(!show)return;
  $('post-save-google-calendar').href=googleCalendarUrl(job);
+}
+async function loadGoogleReviewLink(){try{googleReviewUrl=(await api('review-link')).reviewUrl||googleReviewUrl;if(selected)reviewJobDetails(selected);}catch{googleReviewUrl=resolveGoogleReviewUrl('');}}
+function reviewJobDetails(job){
+ const canReview=isOwner()&&job?.status==='completed'&&!job.deletedAt&&Boolean(job.phone||job.normalizedPhone);
+ $('review-job').hidden=!canReview;$('review-job-sms').hidden=!canReview;$('review-job-copy').hidden=!canReview;
+ if(!canReview){msg('review-job-status','');return null;}
+ const links=buildReviewDeliveryLinks({phone:job.normalizedPhone||job.phone,name:job.name},googleReviewUrl);
+ $('review-job').dataset.href=links.whatsapp;$('review-job-sms').href=links.sms;$('review-job-copy').dataset.message=links.message;
+ msg('review-job-status','Owner-initiated only — Josh reviews the message before sending.');
+ return links;
 }
 const quoteBreakdown=(quote,item)=>{const quantity=Number.isInteger(item.quantity)&&item.quantity>0?item.quantity:1,cost=quote.supplierPriceCents*quantity,markup=Number.isFinite(quote.markupPercent)?quote.markupPercent:(Number.isFinite(partsSettings.markupPercent)?partsSettings.markupPercent:30),markupAmount=Math.round(cost*markup/100),subtotal=cost+markupAmount,rate=Number.isFinite(quote.salesTaxPercent)?quote.salesTaxPercent:(Number.isFinite(partsSettings.salesTaxPercent)?partsSettings.salesTaxPercent:7),tax=quote.addSalesTax?Math.round(subtotal*rate/100):0,labor=Number.isSafeInteger(item.laborCents)?item.laborCents:partsSettings.defaultLaborCents;return {cost,markup,markupAmount,subtotal,rate,tax,labor,total:Number.isSafeInteger(labor)?subtotal+tax+labor:null};};
 const valueSources={'google-search':'Google Search','google-maps':'Google Maps','ai-assistant':'AI assistant','instagram':'Instagram','facebook':'Facebook','tiktok':'TikTok','referral':'Friend or family referral','vehicle-ad':'Josh’s vehicle or advertisement','returning':'Returning customer','other':'Other','prefer-not':'Prefer not to say','unspecified':'Not provided'};
@@ -334,6 +345,7 @@ function choose(id,writeHistory=false){
  $('call-customer').href='tel:'+phone;$('text-customer').href='sms:'+phone+'?body='+encodeURIComponent(followup);$('whatsapp-customer').href='https://wa.me/'+digits+'?text='+encodeURIComponent(followup);
  $('map-customer').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([j.address,j.city].filter(Boolean).join(', '));
  const canAddCalendar=calendarAppointment(j);$('calendar-job').hidden=!canAddCalendar;$('google-calendar-job').hidden=!canAddCalendar;if(canAddCalendar)$('google-calendar-job').href=googleCalendarUrl(j);
+ reviewJobDetails(j);
  const history=jobs.filter(item=>!item.deletedAt&&item.id!==j.id&&(j.customerId&&item.customerId===j.customerId||contactKey(item)===contactKey(j))).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
  $('customer-history-list').innerHTML=history.length?history.map(item=>'<button type="button" class="history-record" data-history-id="'+esc(item.id)+'"><span class="status '+esc(item.status)+'">'+esc(item.status==='requested'?'New request':item.status)+'</span><strong>'+esc(item.reference||item.id)+'</strong><small>'+esc(services[item.service]||item.service)+' · '+esc(item.appointmentAt?date(item.appointmentAt):'Requested '+(item.date||'flexible'))+'</small></button>').join(''):'<p class="subtle">No other requests are linked to this contact.</p>';
  $('customer-history-list').querySelectorAll('[data-history-id]').forEach(button=>button.onclick=()=>choose(button.dataset.historyId));
@@ -495,6 +507,8 @@ $('contact-job').onclick=()=>downloadCustomer(selected);
 $('customer-profile-contact').onclick=()=>downloadCustomer(selected);
 $('post-save-calendar').onclick=()=>{if(calendarAppointment(selected))downloadAppointment(selected);};
 $('post-save-contact').onclick=()=>downloadCustomer(selected);
+$('review-job').onclick=()=>{const href=$('review-job').dataset.href;if(!href)return;const popup=window.open(href,'_blank','noopener,noreferrer');if(!popup)msg('review-job-status','WhatsApp could not open here. Tap the SMS link or Copy message, then review and send it yourself.');};
+$('review-job-copy').onclick=async()=>{const message=$('review-job-copy').dataset.message||'';if(!message)return;try{await navigator.clipboard.writeText(message);msg('review-job-status','Review message copied. Paste it into SMS or WhatsApp after checking the Google link.');}catch{msg('review-job-status',message);}};
 $('dialog-add-contact').onclick=()=>{if(editingCustomer)downloadCustomer(null,editingCustomer);};
 $('manual-customer-id').onchange=()=>{
  const customer=customers.find(item=>item.id===$('manual-customer-id').value);renderManualVehicleOptions();if(!customer)return;

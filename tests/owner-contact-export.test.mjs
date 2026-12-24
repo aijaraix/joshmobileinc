@@ -94,5 +94,5 @@ test('owner portal wires touch-safe calendar and contact exports into cards, det
  for(const helper of ['buildAppointmentIcs','buildGoogleCalendarUrl','buildCustomerVcard'])assert(js.includes(helper),`dashboard does not use ${helper}`);
  assert(js.includes("'text/calendar;charset=utf-8'")&&js.includes("'text/vcard;charset=utf-8'"));
  assert(css.includes('.one-tap-action,.google-calendar-link')&&css.includes('min-height:48px'));
- assert(worker.includes("const CACHE='jm-owner-shell-v12'")&&worker.includes("'/owner/contact-export.mjs'"));
+ assert(worker.includes("const CACHE='jm-owner-shell-v13'")&&worker.includes("'/owner/contact-export.mjs'")&&worker.includes("'/owner/review-links.mjs'"));
 });
