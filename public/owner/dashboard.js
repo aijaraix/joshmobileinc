@@ -3,7 +3,9 @@ import {isOwnerEmail,trashUiVisibility} from './owner-access.mjs';
 import {catalogItemByName,catalogMargin,catalogPricingPrefill} from './catalog-pricing.mjs';
 import {buildAppointmentIcs,buildGoogleCalendarUrl,buildCustomerVcard} from './contact-export.mjs';
 import {buildReviewDeliveryLinks,resolveGoogleReviewUrl} from './review-links.mjs';
+import {installEditableSpaceGuard,isEditableTarget} from './input-behavior.mjs';
 'use strict';
+installEditableSpaceGuard(document);
 const $=id=>document.getElementById(id),msg=(id,value)=>{if($(id))$(id).textContent=value;};
 const api=async(action,method='GET',body)=>{const r=await fetch('/api/admin?action='+encodeURIComponent(action),{method,credentials:'same-origin',headers:method==='POST'?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json().catch(()=>({error:'Could not read the response.'}));if(!r.ok){if(r.status===401&&!['login','activate'].includes(action))showLogin();throw new Error(d.error||'Request failed.');}return d;};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -203,7 +205,7 @@ function renderCanonicalCustomerButton(customer){
  return '<button type="button" class="job-item customer-item" data-customer-id="'+esc(customer.id)+'"><span class="status '+esc(customer.status)+'">'+esc(customer.status==='archived'?'Archived':records.length+' job'+(records.length===1?'':'s'))+'</span><strong>'+esc(customer.name)+'</strong><span>'+esc(customer.phone||customer.email||'Contact not available')+'</span><span>'+esc(vehicleText)+'</span><small>'+esc(customer.communicationInstructions||customer.preferences||'Open customer profile')+'</small></button>';
 }
 function render(){
- const q=$('search-jobs').value.trim().toLowerCase(),active=jobs.filter(j=>!j.deletedAt),trashed=jobs.filter(j=>j.deletedAt),
+ const q=$('search-jobs').value.toLowerCase(),active=jobs.filter(j=>!j.deletedAt),trashed=jobs.filter(j=>j.deletedAt),
  contacts=groupContacts(active),upcoming=active.filter(j=>isUpcomingAppointment(j)),requested=active.filter(j=>j.status==='requested');
  const customerKeys=new Set(customers.filter(customer=>customer.status!=='archived').map(contactKey)),legacyContacts=contacts.filter(group=>!customerKeys.has(group.key));
  msg('count-new',requested.length);msg('count-upcoming',upcoming.length);msg('count-customers',customers.filter(customer=>customer.status!=='archived').length+legacyContacts.length);msg('count-done',jobs.filter(j=>j.status==='completed').length);
@@ -248,11 +250,11 @@ function renderManualVehicleOptions(){
  for(const vehicle of vehicles.filter(vehicle=>vehicle.customerId===customerId))select.add(new Option([vehicle.year,vehicle.make,vehicle.model,vehicle.trim,vehicle.vin?`VIN ${vehicle.vin}`:''].filter(Boolean).join(' · '),vehicle.id));
  select.value=vehicles.some(vehicle=>vehicle.id===prior&&vehicle.customerId===customerId)?prior:'';
 }
-const catalogInputCents=value=>{const input=String(value??'').trim();return /^\d{1,7}(?:\.\d{1,2})?$/.test(input)?Math.round(Number(input)*100):null;};
+const catalogInputCents=value=>{const input=String(value??'');return /^\d{1,7}(?:\.\d{1,2})?$/.test(input)?Math.round(Number(input)*100):null;};
 function renderCatalogRowMath(row){
  const costCents=catalogInputCents(row.querySelector('[data-field="cost"]').value),defaultPartsCents=catalogInputCents(row.querySelector('[data-field="defaultParts"]').value),margin=catalogMargin({costCents,defaultPartsCents}),marginHost=row.querySelector('[data-catalog-margin]'),helper=row.querySelector('[data-markup-helper]');
  marginHost.textContent=Number.isSafeInteger(margin.dollarsCents)?`${currencyDisplay(margin.dollarsCents)} · ${margin.percent===null?'—':margin.percent.toFixed(1)+'%'}`:'Add cost and customer price';
- const markupRaw=$('parts-markup-percent').value.trim(),markup=markupRaw===''?null:Number(markupRaw);
+ const markupRaw=$('parts-markup-percent').value,markup=markupRaw===''?null:Number(markupRaw);
  helper.textContent=Number.isSafeInteger(costCents)&&Number.isFinite(markup)?`Markup helper: ${currencyDisplay(Math.round(costCents*(1+markup/100)))} at ${markup}%`:'Markup helper: add a cost and global markup';
  row.classList.toggle('catalog-archived',!row.querySelector('[data-field="active"]').checked);
 }
@@ -651,6 +653,7 @@ $('availability-form').onsubmit=async event=>{
  catch(err){msg('availability-message',err.message);}
  finally{if(button)button.disabled=false;}
 };
-const enableSound=()=>{soundAllowed=true;document.removeEventListener('pointerdown',enableSound);document.removeEventListener('keydown',enableSound);};document.addEventListener('pointerdown',enableSound,{once:true});document.addEventListener('keydown',enableSound,{once:true});
+const enableSound=event=>{if(isEditableTarget(event?.target))return;soundAllowed=true;document.removeEventListener('pointerdown',enableSound);document.removeEventListener('keydown',enableSound);};document.addEventListener('pointerdown',enableSound,{once:true});document.addEventListener('keydown',enableSound,{once:true});
 async function checkChanges(){if(document.hidden||!navigator.onLine||$('dashboard-screen').hidden)return;try{const next=(await api('changes')).marker;if(Number(next?.revision||0)!==markerRevision)await load({automatic:true});else live(`${unreadNew?`${unreadNew} new · `:''}Up to date · checked ${new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})} ET`);}catch{live('Refresh paused — retrying when connected.');}}
 setInterval(checkChanges,75_000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkChanges();});window.addEventListener('online',checkChanges);window.addEventListener('offline',()=>live('Offline — refresh paused.'));
+
